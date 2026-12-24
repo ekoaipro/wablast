@@ -2,28 +2,12 @@
   "manifest_version": 3,
   "name": "WA BLAST",
   "short_name": "WA BLAST",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "WA BLAST - WhatsApp bulk messaging with offline lifetime license activation",
-  "permissions": [
-    "activeTab",
-    "scripting",
-    "tabs",
-    "storage",
-    "alarms",
-    "sidePanel"
-  ],
-  "host_permissions": [
-    "https://web.whatsapp.com/*"
-  ],
+  "permissions": ["activeTab", "scripting", "tabs", "storage", "alarms", "sidePanel"],
+  "host_permissions": ["https://web.whatsapp.com/*"],
   "action": {},
-  "icons": {
-    "48": "icon48.png",
-    "128": "icon128.png"
-  },
-  "background": {
-    "service_worker": "background.js"
-  },
-  "side_panel": {
-    "default_path": "popup.html"
-  }
+  "icons": { "48": "icon48.png", "128": "icon128.png" },
+  "background": { "service_worker": "background.js" },
+  "side_panel": { "default_path": "popup.html" }
 }
