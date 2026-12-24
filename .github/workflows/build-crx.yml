@@ -25,7 +25,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist/wa-blast
-          cp manifest.json login.html login.js register.html register.js popup.html popup.js icon48.png icon128.png dist/wa-blast/
+          cp manifest.json popup.html popup.js icon48.png icon128.png dist/wa-blast/
           test -f dist/wa-blast/manifest.json
 
       - name: Prepare signing key
