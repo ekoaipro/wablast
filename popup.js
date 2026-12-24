@@ -168,18 +168,39 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (minDelay > maxDelay) return showStatus('Jeda minimum tidak boleh lebih besar dari jeda maksimum.', 'error');
     isSending = true;
-    startButton.textContent = 'Hentikan Pengiriman';
-    currentIndex = 0;
-    sendNextMessage();
+    startButton.disabled = true;
+    startButton.textContent = 'Menyiapkan Pengiriman...';
+    chrome.runtime.sendMessage({ type: 'WA_BLAST_START', contacts, message: messageInput.value, minDelay, maxDelay })
+      .then(() => {
+        startButton.disabled = false;
+        startButton.textContent = 'Hentikan Pengiriman';
+        showStatus('Antrean dimulai. Proses berjalan di latar belakang.', 'success');
+      }).catch(error => {
+        isSending = false;
+        startButton.disabled = false;
+        startButton.textContent = 'Mulai Mengirim';
+        showStatus('Tidak dapat memulai pengiriman: ' + error.message, 'error');
+      });
   }
 
   function stopSending() {
     isSending = false;
-    if (sendTimer) clearTimeout(sendTimer);
-    sendTimer = null;
+    chrome.runtime.sendMessage({ type: 'WA_BLAST_STOP' }).catch(() => {});
+    startButton.disabled = false;
     startButton.textContent = 'Mulai Mengirim';
-    showStatus('Pengiriman dihentikan.', 'success');
+    showStatus('Permintaan menghentikan pengiriman dikirim.', 'success');
   }
+
+  chrome.runtime.onMessage.addListener(message => {
+    if (message && message.type === 'WA_BLAST_STATUS') {
+      showStatus(message.text, message.status || 'success');
+      if (message.done || message.stopped) {
+        isSending = false;
+        startButton.disabled = false;
+        startButton.textContent = 'Mulai Mengirim';
+      }
+    }
+  });
 
   async function sendNextMessage() {
     if (!isSending) return;
