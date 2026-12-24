@@ -5,7 +5,7 @@ const ALARM_NAME = 'waBlastNext';
 chrome.runtime.onMessage.addListener((message) => {
   if (!message || !message.type) return;
   if (message.type === 'WA_BLAST_START') startQueue(message);
-  if (message.type === 'WA_BLAST_STOP') stopQueue();
+  if (message.type === 'WA_BLAST_STOP') stopQueue();\n  if (message.type === 'WA_BLAST_PAUSE') pauseQueue();\n  if (message.type === 'WA_BLAST_RESUME') resumeQueue();
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
@@ -20,7 +20,7 @@ async function startQueue(message) {
   const contacts = Array.isArray(message.contacts) ? message.contacts : [];
   if (!contacts.length) return;
   const state = {
-    running: true, waiting: false, processing: false, index: 0, contacts,
+    running: true, paused: false, waiting: false, processing: false, index: 0, contacts,
     message: String(message.message || ''), minDelay: Number(message.minDelay),
     maxDelay: Number(message.maxDelay), tabId: null
   };
@@ -29,11 +29,11 @@ async function startQueue(message) {
   await processNext();
 }
 
-async function stopQueue() {
+async function pauseQueue() {\n  await chrome.alarms.clear(ALARM_NAME);\n  const state = await getState();\n  if (!state || !state.running) return;\n  state.paused = true;\n  await chrome.storage.local.set({ [STATE_KEY]: state });\n  notify('Pengiriman dijeda. Kontak yang sedang diproses akan diselesaikan terlebih dahulu.', 'success', { paused: true });\n}\n\nasync function resumeQueue() {\n  const state = await getState();\n  if (!state || !state.running) return;\n  state.paused = false;\n  await chrome.storage.local.set({ [STATE_KEY]: state });\n  notify('Pengiriman dilanjutkan.', 'success', { resumed: true });\n  if (!state.waiting) await processNext();\n}\n\nasync function stopQueue() {
   await chrome.alarms.clear(ALARM_NAME);
   const state = await getState();
   if (state) {
-    state.running = false; state.waiting = false; state.processing = false;
+    state.running = false; state.paused = false; state.waiting = false; state.processing = false;
     await chrome.storage.local.set({ [STATE_KEY]: state });
   }
   notify('Pengiriman dihentikan.', 'success', { stopped: true });
@@ -46,7 +46,7 @@ async function getState() {
 
 async function processNext() {
   const state = await getState();
-  if (!state || !state.running || state.waiting) return;
+  if (!state || !state.running || state.paused || state.waiting) return;
   if (state.index >= state.contacts.length) {
     state.running = false;
     await chrome.storage.local.set({ [STATE_KEY]: state });
