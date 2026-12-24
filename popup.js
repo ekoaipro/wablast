@@ -33,7 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
         : await parseXLSX(await file.arrayBuffer());
       const imported = normalizeRows(rows);
       if (!imported.length) throw new Error('Tidak ada kontak valid. Pastikan file memiliki kolom Nama dan WA.');
-      const escapeCell = value => '"' + String(value || '').replace(/"/g, '""') + '"';
+      const escapeCell = value => String(value || '');
       contactData.value = [['Nama', 'WA'], ...imported.map(c => [c.name, c.phone_number])]
         .map(row => row.map(escapeCell).join(',')).join('\n');
       contacts = imported;
