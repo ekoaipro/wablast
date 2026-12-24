@@ -39,10 +39,31 @@
     .support-actions a.custom:hover { background:#d8f1df; }
     .version-info { margin-top:10px; text-align:center; color:#789084; font-size:10px; }
 
+  
+    #licenseGate { border:1px solid #cfe8d7; border-radius:10px; padding:14px; margin:12px 0; background:#fff; }
+    #licenseGate h2 { margin:0 0 8px; color:#087a3b; font-size:18px; }
+    #licenseGate p { font-size:12px; color:#607568; line-height:1.5; }
+    #licenseGate input { font-family:monospace; }
+    .license-message { padding:9px; border-radius:6px; font-size:12px; margin-top:9px; }
+    .license-message.success { background:#d4edda; color:#155724; }
+    .license-message.error { background:#f8d7da; color:#721c24; }
+    #appContent[hidden], #licenseGate[hidden] { display:none !important; }
   </style>
 </head>
 <body>
   <header class="brand"><img src="assets/wa-blast-logo.svg" alt="WA BLAST logo"><div><h1>WA <span>BLAST</span></h1><small>WhatsApp Bulk Sender</small></div></header>
+  <section id="licenseGate" hidden>
+    <h2>Aktivasi Lisensi</h2>
+    <p>WA BLAST memerlukan License Key Lifetime yang terikat pada satu perangkat. Salin Device ID dan kirimkan kepada penjual untuk mendapatkan lisensi.</p>
+    <label for="deviceId">Device ID</label>
+    <input id="deviceId" type="text" readonly>
+    <button id="copyDeviceId" type="button" style="background:#1769aa; margin-bottom:12px;">Salin Device ID</button>
+    <label for="licenseKey">License Key</label>
+    <textarea id="licenseKey" rows="3" placeholder="Tempel License Key di sini"></textarea>
+    <button id="activateLicense" type="button">Aktifkan Lisensi</button>
+    <div id="licenseMessage" class="license-message" role="status" aria-live="polite"></div>
+  </section>
+  <div id="appContent" hidden>
   <div class="form-group">
     <label>Data Kontak (opsional, tempel langsung)</label>
     <input id="contactFile" type="file" accept=".csv,.xlsx" hidden>
@@ -90,6 +111,8 @@
     <a class="custom" href="https://wa.me/6281228080210?text=Halo%2C%20saya%20ingin%20request%20custom%20fitur%20WA%20BLAST." target="_blank" rel="noopener noreferrer">Request Custom</a>
   </footer>
   <div class="version-info">WA BLAST <span id="extensionVersion">versi --</span></div>
-  <script src="popup.js"></script>
+  </div>
+  <script src="license-core.js"></script>
+  <script src="license-ui.js"></script>
 </body>
 </html>
