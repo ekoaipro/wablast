@@ -19,6 +19,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let currentIndex = 0;
   let isSending = false;
   let sendTimer = null;
+  // Hindari pemulihan status awal menimpa tombol jika pengguna sudah menekan Mulai.
+  let queueActionStarted = false;
 
   loadLogs();
   restoreQueueState();
@@ -163,6 +165,9 @@ document.addEventListener('DOMContentLoaded', () => {
   async function restoreQueueState() {
     try {
       const stored = await chrome.storage.local.get({ waBlastQueueState: null });
+      // Pembacaan storage saat popup dibuka bisa selesai setelah Mulai ditekan.
+      // Jangan biarkan hasil lama menonaktifkan tombol Jeda/Stop yang baru aktif.
+      if (queueActionStarted) return;
       const state = stored.waBlastQueueState || null;
       isSending = Boolean(state && state.running);
       startButton.disabled = isSending;
@@ -189,6 +194,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return showStatus('Jeda harus berupa angka bulat antara 1 sampai 3600 detik.', 'error');
     }
     if (minDelay > maxDelay) return showStatus('Jeda minimum tidak boleh lebih besar dari jeda maksimum.', 'error');
+    queueActionStarted = true;
     isSending = true;
     startButton.disabled = true;
     startButton.textContent = 'Mengirim...';
@@ -200,6 +206,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Tidak ada konfirmasi dari background.');
         startButton.disabled = true;
         startButton.textContent = 'Mengirim...';
+        pauseButton.disabled = false;
+        stopButton.disabled = false;
         showStatus('Antrean dimulai. Proses berjalan di latar belakang.', 'success');
       }).catch(error => {
         isSending = false;
