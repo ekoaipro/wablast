@@ -28,3 +28,14 @@ WA BLAST is a Manifest V3 Chrome extension for WhatsApp contact management and m
 - No server endpoint or database credentials.
 
 Use WhatsApp responsibly, contact only people who have given appropriate permission, and comply with applicable laws and WhatsApp's terms. Sending automation may be limited by WhatsApp and selectors may change when WhatsApp Web updates.
+
+
+## Offline lifetime license (v1.5.0)
+
+- First launch creates a persistent Device ID in Chrome extension storage.
+- Send the Device ID to the seller to receive a signed lifetime License Key.
+- Activate by pasting the key in the activation panel; verification uses Ed25519 locally and does not require internet access.
+- Each key is bound to one Device ID. A replacement key must be issued by the seller when moving to a new computer/profile.
+- The signing private key must remain in the seller's offline license generator and must never be committed to this repository. The extension contains only the public verification key.
+
+Note: the Device ID is a persistent installation/profile identifier stored by Chrome, not a hardware serial number. Clearing extension data or creating a new Chrome profile creates a new Device ID.
