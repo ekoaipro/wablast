@@ -1,4 +1,9 @@
 document.addEventListener('DOMContentLoaded', () => {
+  const versionLabel = document.getElementById('extensionVersion');
+  if (versionLabel && chrome.runtime && chrome.runtime.getManifest) {
+    versionLabel.textContent = `versi ${chrome.runtime.getManifest().version}`;
+  }
+
   const fileInput = document.getElementById('contactFile');
   const importButton = document.getElementById('importContacts');
   const contactData = document.getElementById('contactData');
