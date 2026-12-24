@@ -1,3 +1,17 @@
+chrome.storage.onChanged.addListener((changes, areaName) => {
+  if (areaName !== 'local' || !changes[STATE_KEY]) return;
+  const oldState = changes[STATE_KEY].oldValue;
+  const state = changes[STATE_KEY].newValue;
+  if (!state || !state.running) {
+    chrome.alarms.clear(ALARM_NAME);
+    return;
+  }
+  if (oldState && oldState.paused && !state.paused) {
+    if (state.waiting && state.tabId != null) attemptSend(state.tabId);
+    else processNext();
+  }
+});
+
 const STATE_KEY = 'waBlastQueueState';
 const LOG_KEY = 'waBlastLogs';
 const ALARM_NAME = 'waBlastNext';
