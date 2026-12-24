@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "WhatsApp Bulk Messenger",
-  "version": "1.0",
-  "description": "Send WhatsApp messages with custom intervals",
+  "name": "WA BLAST",
+  "short_name": "WA BLAST",
+  "version": "1.1.0",
+  "description": "WA BLAST - WhatsApp CRM and bulk messaging assistant",
   "permissions": [
     "activeTab",
     "scripting",
@@ -19,4 +20,4 @@
     "48": "icon48.png",
     "128": "icon128.png"
   }
-} 
+}
