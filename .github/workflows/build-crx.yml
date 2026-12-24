@@ -3,7 +3,7 @@ name: Build WA BLAST CRX
 on:
   workflow_dispatch:
   push:
-    branches: [main, feature/wa-blast-crx]
+    branches: [main, develop, feature/wa-blast-crx, feature/eko-license-manager-v1.5.1]
     tags: ["v*"]
 
 permissions:
@@ -25,8 +25,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist/wa-blast
-          cp manifest.json popup.html popup.js icon48.png icon128.png dist/wa-blast/
+          cp manifest.json popup.html popup.js background.js license-core.js license-ui.js license-public-key.pem icon48.png icon128.png dist/wa-blast/
+          cp -R assets dist/wa-blast/assets
           test -f dist/wa-blast/manifest.json
+          test -f dist/wa-blast/license-core.js
+          test -f dist/wa-blast/license-public-key.pem
+          test -f dist/wa-blast/assets/wa-blast-logo.svg
 
       - name: Prepare signing key
         shell: bash
