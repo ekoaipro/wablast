@@ -1,5 +1,6 @@
-document.addEventListener('DOMContentLoaded', function() {
-  const fetchContactsBtn = document.getElementById('fetchContacts');
+document.addEventListener('DOMContentLoaded', () => {
+  const fileInput = document.getElementById('contactFile');
+  const importButton = document.getElementById('importContacts');
   const contactData = document.getElementById('contactData');
   const messageInput = document.getElementById('message');
   const intervalInput = document.getElementById('interval');
@@ -9,122 +10,205 @@ document.addEventListener('DOMContentLoaded', function() {
   let contacts = [];
   let currentIndex = 0;
   let isSending = false;
+  let sendTimer = null;
 
-  fetchContactsBtn.addEventListener('click', async function() {
+  importButton.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
     try {
-      const response = await fetch('http://localhost/3.0/api.php');
-      const data = await response.json();
-
-      if (data.status === 'success') {
-        contacts = data.data;
-        contactData.value = contacts.map(contact =>
-          `${contact.name},${contact.company_name},${contact.phone_number}`
-        ).join('\n');
-        showStatus('Contacts fetched successfully!', 'success');
-      } else {
-        showStatus('Error fetching contacts: ' + data.message, 'error');
-      }
+      const rows = file.name.toLowerCase().endsWith('.csv')
+        ? parseCSV(await file.text())
+        : await parseXLSX(await file.arrayBuffer());
+      contacts = normalizeRows(rows);
+      if (!contacts.length) throw new Error('Tidak ada kontak valid. Pastikan file memiliki kolom Nama dan Nomor Telepon.');
+      contactData.value = contacts.map(c => [c.name, c.company_name, c.phone_number].join(',')).join('\n');
+      showStatus(contacts.length + ' kontak berhasil diimpor.', 'success');
     } catch (error) {
-      showStatus('Error connecting to database: ' + error.message, 'error');
+      contacts = [];
+      showStatus('Gagal membaca file: ' + error.message, 'error');
+    } finally {
+      fileInput.value = '';
     }
   });
 
-  startButton.addEventListener('click', function() {
+  contactData.addEventListener('input', () => {
+    contacts = normalizeRows(parseCSV(contactData.value));
+  });
+
+  startButton.addEventListener('click', () => {
     if (isSending) stopSending();
     else startSending();
   });
 
+  function parseCSV(text) {
+    const firstLine = (text.split(/\r?\n/, 1)[0] || '');
+    const delimiters = [',', ';', '\t'];
+    const delimiter = delimiters.sort((a, b) => firstLine.split(b).length - firstLine.split(a).length)[0];
+    const rows = [];
+    let row = [], cell = '', quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (ch === '"' && quoted && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = !quoted;
+      else if (ch === delimiter && !quoted) { row.push(cell.trim()); cell = ''; }
+      else if ((ch === '\n' || ch === '\r') && !quoted) {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        row.push(cell.trim()); if (row.some(v => v)) rows.push(row);
+        row = []; cell = '';
+      } else cell += ch;
+    }
+    row.push(cell.trim()); if (row.some(v => v)) rows.push(row);
+    return rows;
+  }
+
+  async function parseXLSX(buffer) {
+    if (typeof DecompressionStream === 'undefined') throw new Error('Browser tidak mendukung pembacaan XLSX. Simpan sebagai CSV UTF-8.');
+    const bytes = new Uint8Array(buffer);
+    const view = new DataView(buffer);
+    let eocd = -1;
+    for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65558); i--) {
+      if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('File Excel tidak valid.');
+    const count = view.getUint16(eocd + 10, true);
+    let offset = view.getUint32(eocd + 16, true);
+    const files = {};
+    for (let i = 0; i < count; i++) {
+      if (view.getUint32(offset, true) !== 0x02014b50) break;
+      const method = view.getUint16(offset + 10, true);
+      const compressedSize = view.getUint32(offset + 20, true);
+      const nameLen = view.getUint16(offset + 28, true);
+      const extraLen = view.getUint16(offset + 30, true);
+      const commentLen = view.getUint16(offset + 32, true);
+      const localOffset = view.getUint32(offset + 42, true);
+      const name = new TextDecoder().decode(bytes.slice(offset + 46, offset + 46 + nameLen));
+      const localNameLen = view.getUint16(localOffset + 26, true);
+      const localExtraLen = view.getUint16(localOffset + 28, true);
+      const start = localOffset + 30 + localNameLen + localExtraLen;
+      const compressed = bytes.slice(start, start + compressedSize);
+      let content;
+      if (method === 0) content = compressed;
+      else if (method === 8) {
+        const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        content = new Uint8Array(await new Response(stream).arrayBuffer());
+      } else throw new Error('Metode kompresi Excel tidak didukung.');
+      files[name] = new TextDecoder().decode(content);
+      offset += 46 + nameLen + extraLen + commentLen;
+    }
+    const workbook = new DOMParser().parseFromString(files['xl/workbook.xml'] || '', 'application/xml');
+    const rels = new DOMParser().parseFromString(files['xl/_rels/workbook.xml.rels'] || '', 'application/xml');
+    const firstSheet = workbook.getElementsByTagName('sheet')[0];
+    if (!firstSheet) throw new Error('Sheet Excel kosong.');
+    const relId = firstSheet.getAttribute('r:id');
+    const relation = Array.from(rels.getElementsByTagName('Relationship')).find(r => r.getAttribute('Id') === relId);
+    if (!relation) throw new Error('Sheet Excel tidak ditemukan.');
+    const target = relation.getAttribute('Target').replace(/^\//, '').replace(/^xl\//, '');
+    const sheetPath = 'xl/' + target;
+    const sharedDoc = new DOMParser().parseFromString(files['xl/sharedStrings.xml'] || '<sst/>', 'application/xml');
+    const shared = Array.from(sharedDoc.getElementsByTagName('si')).map(si => Array.from(si.getElementsByTagName('t')).map(t => t.textContent).join(''));
+    const sheet = new DOMParser().parseFromString(files[sheetPath] || '', 'application/xml');
+    const rows = [];
+    for (const rowNode of Array.from(sheet.getElementsByTagName('row'))) {
+      const row = [];
+      for (const cell of Array.from(rowNode.getElementsByTagName('c'))) {
+        const ref = cell.getAttribute('r') || '';
+        const col = ref.match(/^[A-Z]+/);
+        if (!col) continue;
+        let index = 0;
+        for (const char of col[0]) index = index * 26 + char.charCodeAt(0) - 64;
+        index--;
+        const valueNode = cell.getElementsByTagName('v')[0];
+        const inline = cell.getElementsByTagName('is')[0];
+        let value = valueNode ? valueNode.textContent : (inline ? Array.from(inline.getElementsByTagName('t')).map(t => t.textContent).join('') : '');
+        if (cell.getAttribute('t') === 's') value = shared[Number(value)] || '';
+        row[index] = value;
+      }
+      rows.push(row.map(v => v == null ? '' : String(v)));
+    }
+    return rows;
+  }
+
+  function normalizeRows(rows) {
+    if (!rows.length) return [];
+    const clean = value => String(value || '').trim().toLowerCase().replace(/[ _-]/g, '');
+    const first = rows[0].map(clean);
+    const find = names => first.findIndex(v => names.includes(v));
+    let nameCol = find(['nama', 'name', 'fullname', 'namakontak']);
+    let companyCol = find(['perusahaan', 'company', 'namaperusahaan', 'companyname']);
+    let phoneCol = find(['nomor', 'telepon', 'phone', 'phonenumber', 'nomortelepon', 'nohp', 'whatsapp', 'whatsappnumber']);
+    let dataRows = rows;
+    if (nameCol >= 0 || phoneCol >= 0) dataRows = rows.slice(1);
+    else { nameCol = 0; companyCol = 1; phoneCol = 2; }
+    if (phoneCol < 0) phoneCol = dataRows[0] && dataRows[0].length >= 3 ? 2 : 1;
+    if (nameCol < 0) nameCol = phoneCol === 0 ? 1 : 0;
+    return dataRows.map(row => ({
+      name: String(row[nameCol] || '').trim(),
+      company_name: companyCol >= 0 ? String(row[companyCol] || '').trim() : '',
+      phone_number: String(row[phoneCol] || '').replace(/[^\d+]/g, '')
+    })).filter(c => c.phone_number.replace(/\D/g, '').length >= 8);
+  }
+
   function startSending() {
-    if (!messageInput.value.trim()) {
-      showStatus('Please enter a message template', 'error');
-      return;
-    }
-    if (contacts.length === 0) {
-      showStatus('No contacts available. Fetch contacts first.', 'error');
-      return;
-    }
+    if (!messageInput.value.trim()) return showStatus('Isi template pesan terlebih dahulu.', 'error');
+    if (!contacts.length) return showStatus('Impor file CSV/Excel atau tempel data kontak terlebih dahulu.', 'error');
     isSending = true;
-    startButton.textContent = 'Stop Sending';
+    startButton.textContent = 'Hentikan Pengiriman';
     currentIndex = 0;
     sendNextMessage();
   }
 
   function stopSending() {
     isSending = false;
-    startButton.textContent = 'Start Sending';
-    showStatus('Sending stopped', 'success');
+    if (sendTimer) clearTimeout(sendTimer);
+    sendTimer = null;
+    startButton.textContent = 'Mulai Mengirim';
+    showStatus('Pengiriman dihentikan.', 'success');
   }
 
   async function sendNextMessage() {
     if (!isSending) return;
     if (currentIndex >= contacts.length) {
-      stopSending();
-      showStatus('Sending completed', 'success');
+      isSending = false;
+      startButton.textContent = 'Mulai Mengirim';
+      showStatus('Selesai. Memproses ' + contacts.length + ' kontak.', 'success');
       return;
     }
-
     const contact = contacts[currentIndex];
-    const message = messageInput.value
-      .replaceAll('[Name]', contact.name || '')
-      .replaceAll('[Company]', contact.company_name || '');
-
+    const message = messageInput.value.replaceAll('[Name]', contact.name).replaceAll('[Company]', contact.company_name);
     try {
-      if (!isValidPhoneNumber(contact.phone_number)) {
-        showStatus(`Skipping invalid number for ${contact.name || 'contact'}`, 'error');
-        currentIndex++;
-        setTimeout(sendNextMessage, 1000);
-        return;
+      if (!isValidPhoneNumber(contact.phone_number)) throw new Error('Nomor telepon tidak valid');
+      let tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      let tab = tabs[0];
+      if (!tab || !tab.url || !tab.url.includes('web.whatsapp.com')) {
+        tab = await chrome.tabs.create({ url: 'https://web.whatsapp.com' });
+        await new Promise(resolve => setTimeout(resolve, 8000));
       }
-
-      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-      let currentTab = tabs[0];
-      if (!currentTab || !currentTab.id) throw new Error('No active browser tab found');
-
-      if (!currentTab.url || !currentTab.url.includes('web.whatsapp.com')) {
-        currentTab = await chrome.tabs.create({ url: 'https://web.whatsapp.com' });
-        await new Promise(resolve => setTimeout(resolve, 7000));
-      }
-
-      const whatsappUrl = `https://web.whatsapp.com/send?phone=${contact.phone_number}&text=${encodeURIComponent(message)}`;
-      await chrome.tabs.update(currentTab.id, { url: whatsappUrl });
-      await new Promise(resolve => setTimeout(resolve, 5000));
-
-      const sendResult = await chrome.scripting.executeScript({
-        target: { tabId: currentTab.id },
+      const url = 'https://web.whatsapp.com/send?phone=' + encodeURIComponent(contact.phone_number.replace(/\D/g, '')) + '&text=' + encodeURIComponent(message);
+      await chrome.tabs.update(tab.id, { url });
+      await new Promise(resolve => setTimeout(resolve, 6000));
+      const result = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
         func: async () => {
-          const maxAttempts = 30;
-          for (let attempt = 0; attempt < maxAttempts; attempt++) {
-            const sendButton = document.querySelector('button[aria-label="Send"]');
-            if (sendButton) {
-              sendButton.click();
-              return true;
-            }
+          for (let attempt = 0; attempt < 30; attempt++) {
+            const button = document.querySelector('button[aria-label="Send"], button[aria-label="Kirim"]');
+            if (button && !button.disabled) { button.click(); return true; }
             await new Promise(resolve => setTimeout(resolve, 1000));
           }
           return false;
         }
       });
-
-      if (sendResult[0] && sendResult[0].result) {
-        showStatus(`Message sent to ${contact.name || contact.phone_number}`, 'success');
-      } else {
-        showStatus(`Could not send message to ${contact.name || contact.phone_number}`, 'error');
-      }
-
-      currentIndex++;
-      const interval = Math.max(1, Number(intervalInput.value) || 5);
-      setTimeout(sendNextMessage, interval * 1000);
+      showStatus(result[0] && result[0].result ? 'Pesan diproses untuk ' + (contact.name || contact.phone_number) : 'Tombol kirim tidak ditemukan untuk ' + (contact.name || contact.phone_number), result[0] && result[0].result ? 'success' : 'error');
     } catch (error) {
-      showStatus(`Error with ${contact.name || 'contact'}: ${error.message}`, 'error');
-      currentIndex++;
-      setTimeout(sendNextMessage, 1000);
+      showStatus('Gagal memproses ' + (contact.name || contact.phone_number) + ': ' + error.message, 'error');
     }
+    currentIndex++;
+    sendTimer = setTimeout(sendNextMessage, Math.max(1, Number(intervalInput.value) || 5) * 1000);
   }
 
   function isValidPhoneNumber(phone) {
-    return typeof phone === 'string' && phone.replace(/\D/g, '').length >= 10 && /^[0-9+]+$/.test(phone);
+    return typeof phone === 'string' && phone.replace(/\D/g, '').length >= 10;
   }
-
   function showStatus(message, type) {
     statusDiv.textContent = message;
     statusDiv.className = type;
