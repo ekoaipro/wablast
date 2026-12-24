@@ -11,8 +11,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const minIntervalInput = document.getElementById('minInterval');
   const maxIntervalInput = document.getElementById('maxInterval');
   const startButton = document.getElementById('startButton');
-  const pauseButton = document.getElementById('pauseButton');
-  const stopButton = document.getElementById('stopButton');
   const statusDiv = document.getElementById('status');
   const logList = document.getElementById('logList');
   const exportLogsButton = document.getElementById('exportLogs');
@@ -57,8 +55,6 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   startButton.addEventListener('click', startSending);
-  pauseButton.addEventListener('click', togglePause);
-  stopButton.addEventListener('click', stopSending);
 
   function parseCSV(text) {
     const firstLine = (text.split(/\r?\n/, 1)[0] || '');
@@ -177,9 +173,6 @@ document.addEventListener('DOMContentLoaded', () => {
       isSending = Boolean(state && state.running);
       startButton.disabled = isSending;
       startButton.textContent = isSending ? 'Pengiriman Berjalan' : 'Mulai Mengirim';
-      pauseButton.disabled = !isSending;
-      stopButton.disabled = !isSending;
-      pauseButton.textContent = isSending && state.paused ? 'Lanjutkan' : 'Jeda';
       if (isSending) {
         const progress = Math.min(Number(state.index || 0), (state.contacts || []).length);
         showStatus((state.paused ? 'Pengiriman sedang dijeda.' : 'Pengiriman masih berjalan.') + ' Progres: ' + progress + '/' + (state.contacts || []).length + ' kontak.', 'success');
@@ -203,23 +196,16 @@ document.addEventListener('DOMContentLoaded', () => {
     isSending = true;
     startButton.disabled = true;
     startButton.textContent = 'Mengirim...';
-    pauseButton.disabled = false;
-    stopButton.disabled = false;
-    pauseButton.textContent = 'Jeda';
     sendBackgroundMessage({ type: 'WA_BLAST_START', contacts, message: messageInput.value, minDelay, maxDelay })
       .then(response => {
         if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Tidak ada konfirmasi dari background.');
         startButton.disabled = true;
         startButton.textContent = 'Mengirim...';
-        pauseButton.disabled = false;
-        stopButton.disabled = false;
         showStatus('Antrean dimulai. Proses berjalan di latar belakang.', 'success');
       }).catch(error => {
         isSending = false;
         startButton.disabled = false;
         startButton.textContent = 'Mulai Mengirim';
-        pauseButton.disabled = true;
-        stopButton.disabled = true;
         showStatus('Tidak dapat memulai pengiriman: ' + error.message, 'error');
       });
   }
@@ -245,70 +231,13 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  async function togglePause() {
-    pauseButton.disabled = true;
-    try {
-      const stored = await chrome.storage.local.get({ waBlastQueueState: null });
-      const state = stored.waBlastQueueState;
-      if (!state || !state.running) throw new Error('Tidak ada pengiriman aktif untuk dijeda atau dilanjutkan.');
-      const action = state.paused ? 'WA_BLAST_RESUME' : 'WA_BLAST_PAUSE';
-      const response = await sendBackgroundMessage({ type: action });
-      if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Background tidak mengonfirmasi perintah.');
-      pauseButton.textContent = action === 'WA_BLAST_PAUSE' ? 'Lanjutkan' : 'Jeda';
-      stopButton.disabled = false;
-      startButton.disabled = true;
-      showStatus(action === 'WA_BLAST_PAUSE'
-        ? 'Jeda aktif. Tidak ada kontak berikutnya yang boleh dimulai.'
-        : 'Pengiriman dilanjutkan.', 'success');
-    } catch (error) {
-      showStatus('Gagal mengubah status jeda: ' + error.message, 'error');
-    } finally {
-      pauseButton.disabled = false;
-    }
-  }
-
-  async function stopSending() {
-    stopButton.disabled = true;
-    pauseButton.disabled = true;
-    try {
-      const response = await sendBackgroundMessage({ type: 'WA_BLAST_STOP' });
-      if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Background tidak mengonfirmasi perintah Stop.');
-      isSending = false;
-      startButton.disabled = false;
-      startButton.textContent = 'Mulai Mengirim';
-      pauseButton.disabled = true;
-      pauseButton.textContent = 'Jeda';
-      stopButton.disabled = true;
-      showStatus('Stop aktif. Antrean dihentikan dan kontak berikutnya tidak akan dimulai.', 'success');
-    } catch (error) {
-      stopButton.disabled = false;
-      pauseButton.disabled = false;
-      showStatus('Gagal menghentikan pengiriman: ' + error.message, 'error');
-    }
-  }
-
   chrome.runtime.onMessage.addListener(message => {
     if (message && message.type === 'WA_BLAST_STATUS') {
       showStatus(message.text, message.status || 'success');
-      if (message.paused) {
-        isSending = true;
-        pauseButton.disabled = false;
-        pauseButton.textContent = 'Lanjutkan';
-        stopButton.disabled = false;
-      }
-      if (message.resumed) {
-        isSending = true;
-        pauseButton.disabled = false;
-        pauseButton.textContent = 'Jeda';
-        stopButton.disabled = false;
-      }
       if (message.done || message.stopped) {
         isSending = false;
         startButton.disabled = false;
         startButton.textContent = 'Mulai Mengirim';
-        pauseButton.disabled = true;
-        pauseButton.textContent = 'Jeda';
-        stopButton.disabled = true;
       }
     }
   });
