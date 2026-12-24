@@ -3,13 +3,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const importButton = document.getElementById('importContacts');
   const contactData = document.getElementById('contactData');
   const messageInput = document.getElementById('message');
-  const manualName = document.getElementById('manualName');
-  const manualPhone = document.getElementById('manualPhone');
-  const addContactButton = document.getElementById('addContact');
-  const contactLibrary = document.getElementById('contactLibrary');
-  const contactCount = document.getElementById('contactCount');
-  const selectAllContactsButton = document.getElementById('selectAllContacts');
-  const clearContactSelectionButton = document.getElementById('clearContactSelection');
   const minIntervalInput = document.getElementById('minInterval');
   const maxIntervalInput = document.getElementById('maxInterval');
   const startButton = document.getElementById('startButton');
@@ -19,8 +12,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const clearLogsButton = document.getElementById('clearLogs');
   const logSummary = document.getElementById('logSummary');
   let sendLogs = [];
-  let savedContacts = [];
-  let selectedPhones = new Set();
 
   let contacts = [];
   let currentIndex = 0;
@@ -28,10 +19,6 @@ document.addEventListener('DOMContentLoaded', () => {
   let sendTimer = null;
 
   loadLogs();
-  loadContacts();
-  addContactButton.addEventListener('click', addManualContact);
-  selectAllContactsButton.addEventListener('click', () => { selectedPhones = new Set(savedContacts.map(c => c.phone_number)); renderContactLibrary(); });
-  clearContactSelectionButton.addEventListener('click', () => { selectedPhones.clear(); renderContactLibrary(); });
   exportLogsButton.addEventListener('click', exportLogs);
   clearLogsButton.addEventListener('click', clearLogs);
   importButton.addEventListener('click', () => fileInput.click());
@@ -44,18 +31,17 @@ document.addEventListener('DOMContentLoaded', () => {
         : await parseXLSX(await file.arrayBuffer());
       const imported = normalizeRows(rows);
       if (!imported.length) throw new Error('Tidak ada kontak valid. Pastikan file memiliki kolom Nama dan WA.');
-      const added = mergeContacts(imported);
-      await saveContacts();
-      contactData.value = '';
-      contacts = [];
-      showStatus(imported.length + ' kontak dibaca, ' + added + ' kontak baru disimpan. Pilih kontak untuk blast.', 'success');
+      const escapeCell = value => '"' + String(value || '').replace(/"/g, '""') + '"';
+      contactData.value = [['Nama', 'WA'], ...imported.map(c => [c.name, c.phone_number])]
+        .map(row => row.map(escapeCell).join(',')).join('\\n');
+      contacts = imported;
+      showStatus(imported.length + ' kontak berhasil dimuat. Periksa data sebelum memulai blast.', 'success');
     } catch (error) {
       showStatus('Gagal membaca file: ' + error.message, 'error');
     } finally {
       fileInput.value = '';
     }
   });
-
   contactData.addEventListener('input', () => {
     contacts = normalizeRows(parseCSV(contactData.value));
   });
@@ -172,83 +158,10 @@ document.addEventListener('DOMContentLoaded', () => {
     })).filter(c => c.phone_number.replace(/\D/g, '').length >= 8);
   }
 
-  async function loadContacts() {
-    try {
-      const stored = await storageGet('waBlastContacts', []);
-      savedContacts = Array.isArray(stored) ? stored : [];
-      selectedPhones = new Set(savedContacts.map(c => c.phone_number));
-      renderContactLibrary();
-    } catch (error) { showStatus('Tidak dapat membaca database kontak: ' + error.message, 'error'); }
-  }
-
-  function mergeContacts(items) {
-    const map = new Map(savedContacts.map(c => [c.phone_number, c]));
-    let added = 0;
-    for (const item of items) {
-      const phone = String(item.phone_number || '').replace(/\D/g, '');
-      if (phone.length < 8) continue;
-      if (!map.has(phone)) added++;
-      map.set(phone, { name: item.name || phone, phone_number: phone });
-      selectedPhones.add(phone);
-    }
-    savedContacts = Array.from(map.values());
-    renderContactLibrary();
-    return added;
-  }
-
-  async function saveContacts() {
-    await storageSet('waBlastContacts', savedContacts);
-    renderContactLibrary();
-  }
-
-  async function addManualContact() {
-    const name = manualName.value.trim();
-    const phone = manualPhone.value.replace(/\D/g, '');
-    if (!name) return showStatus('Masukkan nama kontak.', 'error');
-    if (phone.length < 8) return showStatus('Nomor WhatsApp minimal 8 digit dan gunakan kode negara.', 'error');
-    const existed = savedContacts.some(c => c.phone_number === phone);
-    mergeContacts([{ name, phone_number: phone }]);
-    await saveContacts();
-    manualName.value = '';
-    manualPhone.value = '';
-    showStatus(existed ? 'Kontak diperbarui.' : 'Kontak berhasil ditambahkan.', 'success');
-  }
-
-  function renderContactLibrary() {
-    contactLibrary.replaceChildren();
-    contactCount.textContent = savedContacts.length + ' kontak tersimpan · ' + selectedPhones.size + ' dipilih untuk blast';
-    savedContacts.forEach(contact => {
-      const row = document.createElement('label');
-      row.className = 'contact-row';
-      const check = document.createElement('input');
-      check.type = 'checkbox';
-      check.checked = selectedPhones.has(contact.phone_number);
-      check.addEventListener('change', () => {
-        if (check.checked) selectedPhones.add(contact.phone_number);
-        else selectedPhones.delete(contact.phone_number);
-        contactCount.textContent = savedContacts.length + ' kontak tersimpan · ' + selectedPhones.size + ' dipilih untuk blast';
-      });
-      const label = document.createElement('span');
-      label.textContent = contact.name + ' · ' + contact.phone_number;
-      const remove = document.createElement('button');
-      remove.type = 'button'; remove.textContent = 'Hapus';
-      remove.addEventListener('click', async event => {
-        event.preventDefault();
-        savedContacts = savedContacts.filter(c => c.phone_number !== contact.phone_number);
-        selectedPhones.delete(contact.phone_number);
-        await saveContacts();
-      });
-      row.append(check, label, remove);
-      contactLibrary.appendChild(row);
-    });
-    if (!savedContacts.length) contactLibrary.textContent = 'Belum ada kontak tersimpan.';
-  }
-
   function startSending() {
     if (!messageInput.value.trim()) return showStatus('Isi template pesan terlebih dahulu.', 'error');
-    const selectedContacts = savedContacts.filter(c => selectedPhones.has(c.phone_number));
-    contacts = selectedContacts.length ? selectedContacts : normalizeRows(parseCSV(contactData.value));
-    if (!contacts.length) return showStatus('Pilih kontak tersimpan atau tempel data kontak terlebih dahulu.', 'error');
+    contacts = normalizeRows(parseCSV(contactData.value));
+    if (!contacts.length) return showStatus('Import file CSV / Excel atau tempel data kontak terlebih dahulu.', 'error');
     const minDelay = Number(minIntervalInput.value);
     const maxDelay = Number(maxIntervalInput.value);
     if (!Number.isInteger(minDelay) || !Number.isInteger(maxDelay) || minDelay < 1 || maxDelay < 1 || minDelay > 3600 || maxDelay > 3600) {
