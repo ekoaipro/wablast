@@ -41,6 +41,13 @@ document.addEventListener('DOMContentLoaded', () => {
   let queueActionStarted = false;
 
   loadLogs();
+
+  // Perbarui Log Aktivitas saat service worker menyimpan hasil pengiriman.
+  if (chrome.storage && chrome.storage.onChanged) {
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName === 'local' && changes.waBlastLogs) loadLogs();
+    });
+  }
   restoreQueueState();
   restoreScheduleState();
   scheduleButton.addEventListener('click', createSchedule);
