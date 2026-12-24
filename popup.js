@@ -223,10 +223,27 @@ document.addEventListener('DOMContentLoaded', () => {
   function isValidPhoneNumber(phone) {
     return typeof phone === 'string' && phone.replace(/\D/g, '').length >= 10;
   }
+  async function storageGet(key, fallback) {
+    if (globalThis.chrome && chrome.storage && chrome.storage.local) {
+      const result = await chrome.storage.local.get({ [key]: fallback });
+      return result[key];
+    }
+    const raw = localStorage.getItem(key);
+    return raw === null ? fallback : JSON.parse(raw);
+  }
+
+  async function storageSet(key, value) {
+    if (globalThis.chrome && chrome.storage && chrome.storage.local) {
+      await chrome.storage.local.set({ [key]: value });
+      return;
+    }
+    localStorage.setItem(key, JSON.stringify(value));
+  }
+
   async function loadLogs() {
     try {
-      const result = await chrome.storage.local.get({ waBlastLogs: [] });
-      sendLogs = Array.isArray(result.waBlastLogs) ? result.waBlastLogs : [];
+      const storedLogs = await storageGet('waBlastLogs', []);
+      sendLogs = Array.isArray(storedLogs) ? storedLogs : [];
       renderLogs();
     } catch (error) {
       showStatus('Tidak dapat membaca log lokal: ' + error.message, 'error');
@@ -245,7 +262,7 @@ document.addEventListener('DOMContentLoaded', () => {
     sendLogs.unshift(entry);
     sendLogs = sendLogs.slice(0, 5000);
     try {
-      await chrome.storage.local.set({ waBlastLogs: sendLogs });
+      await storageSet('waBlastLogs', sendLogs);
     } catch (error) {
       showStatus('Log gagal disimpan: ' + error.message, 'error');
     }
@@ -297,7 +314,7 @@ document.addEventListener('DOMContentLoaded', () => {
   async function clearLogs() {
     if (!confirm('Hapus seluruh log aktivitas WA BLAST?')) return;
     sendLogs = [];
-    await chrome.storage.local.set({ waBlastLogs: [] });
+    await storageSet('waBlastLogs', []);
     renderLogs();
     showStatus('Log aktivitas dihapus.', 'success');
   }
