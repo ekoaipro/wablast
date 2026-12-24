@@ -91,8 +91,17 @@ document.addEventListener('DOMContentLoaded', () => {
       if (stored.waBlastQueueState && stored.waBlastQueueState.running) {
         throw new Error('Masih ada pengiriman aktif. Selesaikan atau hentikan dahulu.');
       }
-      if (stored.waBlastScheduledCampaign && stored.waBlastScheduledCampaign.status === 'scheduled') {
-        throw new Error('Masih ada jadwal aktif. Batalkan jadwal lama terlebih dahulu.');
+      const previousSchedule = stored.waBlastScheduledCampaign;
+      if (previousSchedule && previousSchedule.status === 'scheduled') {
+        if (Number(previousSchedule.scheduleAt) <= Date.now()) {
+          previousSchedule.status = 'missed';
+          previousSchedule.statusLabel = 'Terlewat - waktu jadwal sudah lewat';
+          previousSchedule.missedAt = Date.now();
+          await chrome.storage.local.set({ waBlastScheduledCampaign: previousSchedule });
+          await chrome.alarms.clear('waBlastScheduledStart');
+        } else {
+          throw new Error('Masih ada jadwal aktif. Batalkan jadwal lama terlebih dahulu.');
+        }
       }
       const schedule = {
         status: 'scheduled',
@@ -126,10 +135,11 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const stored = await chrome.storage.local.get('waBlastScheduledCampaign');
       const schedule = stored.waBlastScheduledCampaign;
-      if (!schedule || schedule.status !== 'scheduled') {
-        throw new Error('Tidak ada jadwal yang menunggu.');
+      if (!schedule || !['scheduled', 'missed', 'failed'].includes(schedule.status)) {
+        throw new Error('Tidak ada jadwal aktif atau tertinggal untuk dibatalkan.');
       }
       await chrome.alarms.clear('waBlastScheduledStart');
+      await chrome.alarms.clear('waBlastScheduleWatchdog');
       schedule.status = 'cancelled';
       schedule.statusLabel = 'Dibatalkan';
       schedule.cancelledAt = Date.now();
@@ -149,7 +159,15 @@ document.addEventListener('DOMContentLoaded', () => {
       // message port service worker yang dapat tertutup saat Chrome membangunkannya.
       const stored = await chrome.storage.local.get('waBlastScheduledCampaign');
       const schedule = stored.waBlastScheduledCampaign;
-      if (schedule && schedule.status === 'scheduled') {
+      if (schedule && schedule.status === 'scheduled' && Number(schedule.scheduleAt) <= Date.now()) {
+        schedule.status = 'missed';
+        schedule.statusLabel = 'Terlewat - waktu jadwal sudah lewat';
+        schedule.missedAt = Date.now();
+        await chrome.storage.local.set({ waBlastScheduledCampaign: schedule });
+        await chrome.alarms.clear('waBlastScheduledStart');
+        showScheduleStatus('Jadwal lama terlewat dan tidak berjalan. Batalkan jadwal tersebut atau buat jadwal baru.', 'error');
+        cancelScheduleButton.style.display = 'block';
+      } else if (schedule && schedule.status === 'scheduled') {
         scheduleAtInput.value = new Date(schedule.scheduleAt - new Date().getTimezoneOffset() * 60000).toISOString().slice(0,16);
         showScheduleStatus('Menunggu jadwal: ' + new Date(schedule.scheduleAt).toLocaleString() + '. Chrome harus tetap berjalan.', 'success');
         cancelScheduleButton.style.display = 'block';
