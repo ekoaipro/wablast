@@ -284,7 +284,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const columns = ['Waktu', 'Nama', 'Perusahaan', 'Nomor Telepon', 'Status', 'Keterangan'];
     const rows = sendLogs.map(item => [item.time, item.name, item.company, item.phone, item.status, item.detail]);
     const csvCell = value => '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"';
-    const csv = '\\uFEFF' + [columns, ...rows].map(row => row.map(csvCell).join(',')).join('\\r\\n');
+    const csv = '\uFEFF' + [columns, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
