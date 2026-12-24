@@ -66,6 +66,15 @@
     <div class="variables-info">WA BLAST memilih jeda secara acak antara 5 sampai 60 detik setelah setiap pesan.</div>
   </div>
   <button id="startButton" type="button">Mulai Mengirim</button>
+
+  <section class="schedule-panel" style="border:1px solid #cfe8d7; border-radius:8px; padding:12px; margin:16px 0;">
+    <h3 style="margin:0 0 10px; color:#087a3b;">Jadwal Pengiriman</h3>
+    <label for="scheduleAt">Tanggal dan jam mulai</label>
+    <input type="datetime-local" id="scheduleAt">
+    <button id="scheduleButton" type="button" style="background:#1769aa;">Simpan Jadwal Pengiriman</button>
+    <button id="cancelScheduleButton" type="button" style="background:#777; margin-top:7px; display:none;">Batalkan Jadwal</button>
+    <div id="scheduleStatus" class="variables-info" role="status" aria-live="polite">Belum ada jadwal pengiriman.</div>
+  </section>
   <section class="log-panel">
     <h3>Log Aktivitas</h3>
     <div class="log-actions">
