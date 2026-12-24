@@ -5,12 +5,12 @@
 2. Enable **Developer mode**.
 3. Select **Load unpacked** and choose the folder containing `manifest.json`.
 
-## Offline license — v1.5.3
+## Offline license — v1.5.4
 - License issuance is handled by **Eko License Manager** (offline).
 - In Eko License Manager, create a product with code exactly `WBCRX`, then issue a Lifetime license using the Device ID shown by WA BLAST.
 - Export the Eko License Manager public key as PEM. Copy it to `license-public-key.txt` in the WA BLAST source before building/distributing the extension.
 - Never copy the private signing key into this repository or the customer extension.
-- Customer activation supports pasting the exported license JSON or loading the `.json` file. Signature verification uses Ed25519 locally and requires no internet connection.
+- Customer activation accepts the compact `EKO1.` license code by copy-paste. The signed JSON file remains available as an admin backup. Signature verification uses Ed25519 locally and requires no internet connection.
 - A license is valid only for product code `WBCRX`, type `lifetime` (sesuai jenis lisensi yang diterbitkan), and the matching Device ID.
 
 ### Important device-binding note
