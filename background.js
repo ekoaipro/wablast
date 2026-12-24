@@ -1,3 +1,5 @@
+importScripts('license-core.js');
+
 // Buka WA BLAST sebagai panel kanan saat ikon extension diklik.
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(error => {
   console.error('Gagal mengatur Side Panel WA BLAST:', error);
@@ -44,7 +46,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   };
   const action = actions[message.type];
   if (!action) return;
-  Promise.resolve().then(action).then(
+  Promise.resolve().then(async () => {\n    if (message.type === 'WA_BLAST_START' || message.type === 'WA_BLAST_SCHEDULE') await WABlastLicense.requireActive();\n    return action();\n  }).then(
     result => sendResponse({ ok: true, ...(result || {}) }),
     error => sendResponse({ ok: false, error: error && error.message ? error.message : String(error) })
   );
@@ -127,7 +129,7 @@ async function recoverScheduledCampaign() {
   else await chrome.alarms.create(SCHEDULE_ALARM, { when: schedule.scheduleAt });
 }
 
-async function startScheduledCampaign() {
+async function startScheduledCampaign() {\n  if (!(await WABlastLicense.getStatus()).valid) {\n    await chrome.alarms.clear(SCHEDULE_ALARM);\n    notifySchedule('Jadwal tidak dijalankan karena lisensi belum aktif.', 'error');\n    return;\n  }
   const result = await getScheduledCampaign();
   const schedule = result.schedule;
   if (!schedule || schedule.status !== 'scheduled') return;
@@ -232,7 +234,7 @@ async function getState() {
   return data[STATE_KEY];
 }
 
-async function processNext() {
+async function processNext() {\n  if (!(await WABlastLicense.getStatus()).valid) {\n    await chrome.alarms.clear(ALARM_NAME);\n    notify('Lisensi tidak aktif. Pengiriman dihentikan.', 'error');\n    return;\n  }
   let state = await getState();
   if (!state || !state.running || state.paused || state.waiting) return;
   if (state.index >= state.contacts.length) {
@@ -288,7 +290,7 @@ async function processNext() {
   }
 }
 
-async function attemptSend(tabId) {
+async function attemptSend(tabId) {\n  if (!(await WABlastLicense.getStatus()).valid) {\n    await chrome.alarms.clear(ALARM_NAME);\n    notify('Lisensi tidak aktif. Pengiriman dihentikan.', 'error');\n    return;\n  }
   const state = await getState();
   if (!state || !state.running || state.paused || !state.waiting || state.tabId !== tabId || state.processing) return;
   state.processing = true;
