@@ -17,12 +17,6 @@
     textarea { resize: vertical; }
     button { background: #12a84e; color: white; padding: 10px 15px; border: 0; border-radius: 4px; cursor: pointer; width: 100%; font-weight: bold; }
     button:hover { background: #087a3b; }
-    .send-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:9px; width:100%; }
-    .send-actions button { width:100%; min-height:38px; padding:9px 12px; box-sizing:border-box; }
-    #pauseButton { background:#d69e00; }
-    #pauseButton:hover { background:#a87900; }
-    #stopButton { background:#c62828; }
-    #stopButton:hover { background:#9b1c1c; }
     #status { margin-top: 10px; padding: 10px; border-radius: 4px; font-size: 12px; }
     .success { background: #d4edda; color: #155724; }
     .error { background: #f8d7da; color: #721c24; }
@@ -72,10 +66,6 @@
     <div class="variables-info">WA BLAST memilih jeda secara acak di antara nilai minimum dan maksimum setelah setiap pesan.</div>
   </div>
   <button id="startButton" type="button">Mulai Mengirim</button>
-  <div class="send-actions">
-    <button id="pauseButton" type="button" disabled>Jeda</button>
-    <button id="stopButton" type="button" disabled>Stop</button>
-  </div>
   <section class="log-panel">
     <h3>Log Aktivitas</h3>
     <div class="log-actions">
