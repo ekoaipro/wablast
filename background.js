@@ -93,14 +93,21 @@ async function attemptSend(tabId) {
       func: async () => {
         const deadline = Date.now() + 60000;
         while (Date.now() < deadline) {
-          const composer = document.querySelector('[contenteditable="true"][data-tab], [contenteditable="true"][role="textbox"]');
-          const selectors = ['button[data-testid="compose-btn-send"]','button[aria-label="Send"]','button[aria-label="Kirim"]','button[aria-label*="Send"]','button[aria-label*="Kirim"]'];
+          const selectors = [
+            '[data-testid="compose-btn-send"]',
+            'button[aria-label="Send"]',
+            'button[aria-label="Kirim"]',
+            'button[aria-label*="Send"]',
+            'button[aria-label*="Kirim"]'
+          ];
           let button = selectors.map(selector => document.querySelector(selector)).find(Boolean);
+          if (button && !button.matches('button')) button = button.closest('button,[role="button"]') || button;
           if (!button) {
             const icon = document.querySelector('[data-icon="send"]');
-            button = icon && icon.closest('button');
+            button = icon && (icon.closest('button,[role="button"]') || icon);
           }
-          if (composer && button && !button.disabled && button.getAttribute('aria-disabled') !== 'true') {
+          const visible = button && button.getBoundingClientRect().width > 0 && button.getBoundingClientRect().height > 0;
+          if (visible && !button.disabled && button.getAttribute('aria-disabled') !== 'true') {
             button.click();
             return { ok: true, detail: 'Tombol kirim WhatsApp diklik.' };
           }
