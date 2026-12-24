@@ -46,7 +46,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   };
   const action = actions[message.type];
   if (!action) return;
-  Promise.resolve().then(async () => {\n    if (message.type === 'WA_BLAST_START' || message.type === 'WA_BLAST_SCHEDULE') await WABlastLicense.requireActive();\n    return action();\n  }).then(
+  Promise.resolve().then(async () => {
+    if (message.type === 'WA_BLAST_START' || message.type === 'WA_BLAST_SCHEDULE') await WABlastLicense.requireActive();
+    return action();
+  }).then(
     result => sendResponse({ ok: true, ...(result || {}) }),
     error => sendResponse({ ok: false, error: error && error.message ? error.message : String(error) })
   );
@@ -129,7 +132,12 @@ async function recoverScheduledCampaign() {
   else await chrome.alarms.create(SCHEDULE_ALARM, { when: schedule.scheduleAt });
 }
 
-async function startScheduledCampaign() {\n  if (!(await WABlastLicense.getStatus()).valid) {\n    await chrome.alarms.clear(SCHEDULE_ALARM);\n    notifySchedule('Jadwal tidak dijalankan karena lisensi belum aktif.', 'error');\n    return;\n  }
+async function startScheduledCampaign() {
+  if (!(await WABlastLicense.getStatus()).valid) {
+    await chrome.alarms.clear(SCHEDULE_ALARM);
+    notifySchedule('Jadwal tidak dijalankan karena lisensi belum aktif.', 'error');
+    return;
+  }
   const result = await getScheduledCampaign();
   const schedule = result.schedule;
   if (!schedule || schedule.status !== 'scheduled') return;
@@ -234,7 +242,12 @@ async function getState() {
   return data[STATE_KEY];
 }
 
-async function processNext() {\n  if (!(await WABlastLicense.getStatus()).valid) {\n    await chrome.alarms.clear(ALARM_NAME);\n    notify('Lisensi tidak aktif. Pengiriman dihentikan.', 'error');\n    return;\n  }
+async function processNext() {
+  if (!(await WABlastLicense.getStatus()).valid) {
+    await chrome.alarms.clear(ALARM_NAME);
+    notify('Lisensi tidak aktif. Pengiriman dihentikan.', 'error');
+    return;
+  }
   let state = await getState();
   if (!state || !state.running || state.paused || state.waiting) return;
   if (state.index >= state.contacts.length) {
@@ -290,7 +303,12 @@ async function processNext() {\n  if (!(await WABlastLicense.getStatus()).valid)
   }
 }
 
-async function attemptSend(tabId) {\n  if (!(await WABlastLicense.getStatus()).valid) {\n    await chrome.alarms.clear(ALARM_NAME);\n    notify('Lisensi tidak aktif. Pengiriman dihentikan.', 'error');\n    return;\n  }
+async function attemptSend(tabId) {
+  if (!(await WABlastLicense.getStatus()).valid) {
+    await chrome.alarms.clear(ALARM_NAME);
+    notify('Lisensi tidak aktif. Pengiriman dihentikan.', 'error');
+    return;
+  }
   const state = await getState();
   if (!state || !state.running || state.paused || !state.waiting || state.tabId !== tabId || state.processing) return;
   state.processing = true;
