@@ -31,6 +31,13 @@
     #logList { max-height: 180px; overflow-y: auto; font-size: 12px; }
     .log-entry { border-bottom: 1px solid #eee; padding: 7px 0; overflow-wrap: anywhere; }
     .log-entry small { display: block; color: #666; margin: 3px 0; }
+
+    .support-actions { display:flex; gap:9px; margin-top:16px; padding-top:13px; border-top:1px solid #d8f1df; }
+    .support-actions a { flex:1; display:block; box-sizing:border-box; text-align:center; text-decoration:none; background:#087a3b; color:#fff; padding:10px 8px; border-radius:6px; font-size:13px; font-weight:700; }
+    .support-actions a:hover { background:#065f30; }
+    .support-actions a.custom { background:#e8f7ed; color:#087a3b; border:1px solid #12a84e; }
+    .support-actions a.custom:hover { background:#d8f1df; }
+
   </style>
 </head>
 <body>
@@ -68,6 +75,10 @@
     <div id="logList" aria-live="polite"></div>
   </section>
   <div id="status" role="status" aria-live="polite"></div>
+  <footer class="support-actions" aria-label="Bantuan dan permintaan fitur">
+    <a href="https://wa.me/6281228080210?text=Halo%2C%20saya%20membutuhkan%20bantuan%20WA%20BLAST." target="_blank" rel="noopener noreferrer">Support</a>
+    <a class="custom" href="https://wa.me/6281228080210?text=Halo%2C%20saya%20ingin%20request%20custom%20fitur%20WA%20BLAST." target="_blank" rel="noopener noreferrer">Request Custom</a>
+  </footer>
   <script src="popup.js"></script>
 </body>
 </html>
