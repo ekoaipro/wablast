@@ -235,18 +235,16 @@ document.addEventListener('DOMContentLoaded', () => {
   async function togglePause() {
     pauseButton.disabled = true;
     try {
-      // Background queue is authoritative; popup state may be stale after it is reopened.
       const stored = await chrome.storage.local.get({ waBlastQueueState: null });
-      const state = stored.waBlastQueueState || null;
+      const state = stored.waBlastQueueState;
       if (!state || !state.running) throw new Error('Tidak ada pengiriman aktif untuk dijeda atau dilanjutkan.');
       const resume = Boolean(state.paused);
-      const response = await sendBackgroundMessage({ type: resume ? 'WA_BLAST_RESUME' : 'WA_BLAST_PAUSE' });
-      if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Tidak ada konfirmasi dari background.');
-      isSending = true;
+      state.paused = !resume;
+      await chrome.storage.local.set({ waBlastQueueState: state });
       pauseButton.textContent = resume ? 'Jeda' : 'Lanjutkan';
       stopButton.disabled = false;
       startButton.disabled = true;
-      showStatus(resume ? 'Pengiriman dilanjutkan.' : 'Pengiriman dijeda. Kontak yang sedang diproses dapat diselesaikan terlebih dahulu.', 'success');
+      showStatus(resume ? 'Perintah lanjutkan disimpan.' : 'Pengiriman dijeda. Kontak yang sedang diproses dapat diselesaikan, tetapi kontak berikutnya tidak akan dimulai.', 'success');
     } catch (error) {
       showStatus('Gagal mengubah status jeda: ' + error.message, 'error');
     } finally {
@@ -258,15 +256,22 @@ document.addEventListener('DOMContentLoaded', () => {
     stopButton.disabled = true;
     pauseButton.disabled = true;
     try {
-      const response = await sendBackgroundMessage({ type: 'WA_BLAST_STOP' });
-      if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Tidak ada konfirmasi dari background.');
+      const stored = await chrome.storage.local.get({ waBlastQueueState: null });
+      const state = stored.waBlastQueueState;
+      if (state) {
+        state.running = false;
+        state.paused = false;
+        state.waiting = false;
+        state.processing = false;
+        await chrome.storage.local.set({ waBlastQueueState: state });
+      }
       isSending = false;
       startButton.disabled = false;
       startButton.textContent = 'Mulai Mengirim';
       pauseButton.disabled = true;
       pauseButton.textContent = 'Jeda';
       stopButton.disabled = true;
-      showStatus('Perintah Stop diterima. WA BLAST tidak akan memulai kontak berikutnya.', 'success');
+      showStatus('Perintah Stop disimpan. WA BLAST tidak akan memulai kontak berikutnya.', 'success');
     } catch (error) {
       stopButton.disabled = false;
       pauseButton.disabled = false;
