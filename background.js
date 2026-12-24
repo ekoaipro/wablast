@@ -5,7 +5,9 @@ const ALARM_NAME = 'waBlastNext';
 chrome.runtime.onMessage.addListener((message) => {
   if (!message || !message.type) return;
   if (message.type === 'WA_BLAST_START') startQueue(message);
-  if (message.type === 'WA_BLAST_STOP') stopQueue();\n  if (message.type === 'WA_BLAST_PAUSE') pauseQueue();\n  if (message.type === 'WA_BLAST_RESUME') resumeQueue();
+  if (message.type === 'WA_BLAST_STOP') stopQueue();
+  if (message.type === 'WA_BLAST_PAUSE') pauseQueue();
+  if (message.type === 'WA_BLAST_RESUME') resumeQueue();
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
@@ -29,7 +31,25 @@ async function startQueue(message) {
   await processNext();
 }
 
-async function pauseQueue() {\n  await chrome.alarms.clear(ALARM_NAME);\n  const state = await getState();\n  if (!state || !state.running) return;\n  state.paused = true;\n  await chrome.storage.local.set({ [STATE_KEY]: state });\n  notify('Pengiriman dijeda. Kontak yang sedang diproses akan diselesaikan terlebih dahulu.', 'success', { paused: true });\n}\n\nasync function resumeQueue() {\n  const state = await getState();\n  if (!state || !state.running) return;\n  state.paused = false;\n  await chrome.storage.local.set({ [STATE_KEY]: state });\n  notify('Pengiriman dilanjutkan.', 'success', { resumed: true });\n  if (!state.waiting) await processNext();\n}\n\nasync function stopQueue() {
+async function pauseQueue() {
+  await chrome.alarms.clear(ALARM_NAME);
+  const state = await getState();
+  if (!state || !state.running) return;
+  state.paused = true;
+  await chrome.storage.local.set({ [STATE_KEY]: state });
+  notify('Pengiriman dijeda. Kontak yang sedang diproses akan diselesaikan terlebih dahulu.', 'success', { paused: true });
+}
+
+async function resumeQueue() {
+  const state = await getState();
+  if (!state || !state.running) return;
+  state.paused = false;
+  await chrome.storage.local.set({ [STATE_KEY]: state });
+  notify('Pengiriman dilanjutkan.', 'success', { resumed: true });
+  if (!state.waiting) await processNext();
+}
+
+async function stopQueue() {
   await chrome.alarms.clear(ALARM_NAME);
   const state = await getState();
   if (state) {
