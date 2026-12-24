@@ -246,13 +246,15 @@ document.addEventListener('DOMContentLoaded', () => {
       const stored = await chrome.storage.local.get({ waBlastQueueState: null });
       const state = stored.waBlastQueueState;
       if (!state || !state.running) throw new Error('Tidak ada pengiriman aktif untuk dijeda atau dilanjutkan.');
-      const resume = Boolean(state.paused);
-      state.paused = !resume;
-      await chrome.storage.local.set({ waBlastQueueState: state });
-      pauseButton.textContent = resume ? 'Jeda' : 'Lanjutkan';
+      const action = state.paused ? 'WA_BLAST_RESUME' : 'WA_BLAST_PAUSE';
+      const response = await sendBackgroundMessage({ type: action });
+      if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Background tidak mengonfirmasi perintah.');
+      pauseButton.textContent = action === 'WA_BLAST_PAUSE' ? 'Lanjutkan' : 'Jeda';
       stopButton.disabled = false;
       startButton.disabled = true;
-      showStatus(resume ? 'Perintah lanjutkan disimpan.' : 'Pengiriman dijeda. Kontak yang sedang diproses dapat diselesaikan, tetapi kontak berikutnya tidak akan dimulai.', 'success');
+      showStatus(action === 'WA_BLAST_PAUSE'
+        ? 'Jeda aktif. Tidak ada kontak berikutnya yang boleh dimulai.'
+        : 'Pengiriman dilanjutkan.', 'success');
     } catch (error) {
       showStatus('Gagal mengubah status jeda: ' + error.message, 'error');
     } finally {
@@ -264,22 +266,15 @@ document.addEventListener('DOMContentLoaded', () => {
     stopButton.disabled = true;
     pauseButton.disabled = true;
     try {
-      const stored = await chrome.storage.local.get({ waBlastQueueState: null });
-      const state = stored.waBlastQueueState;
-      if (state) {
-        state.running = false;
-        state.paused = false;
-        state.waiting = false;
-        state.processing = false;
-        await chrome.storage.local.set({ waBlastQueueState: state });
-      }
+      const response = await sendBackgroundMessage({ type: 'WA_BLAST_STOP' });
+      if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Background tidak mengonfirmasi perintah Stop.');
       isSending = false;
       startButton.disabled = false;
       startButton.textContent = 'Mulai Mengirim';
       pauseButton.disabled = true;
       pauseButton.textContent = 'Jeda';
       stopButton.disabled = true;
-      showStatus('Perintah Stop disimpan. WA BLAST tidak akan memulai kontak berikutnya.', 'success');
+      showStatus('Stop aktif. Antrean dihentikan dan kontak berikutnya tidak akan dimulai.', 'success');
     } catch (error) {
       stopButton.disabled = false;
       pauseButton.disabled = false;
