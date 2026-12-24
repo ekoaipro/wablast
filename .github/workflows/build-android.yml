@@ -30,7 +30,9 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           tools: false
-          packages: platform-tools, platforms;android-35
+          packages: |
+            platform-tools
+            platforms;android-35
       - name: Install Gradle
         shell: bash
         run: |
