@@ -3,7 +3,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const importButton = document.getElementById('importContacts');
   const contactData = document.getElementById('contactData');
   const messageInput = document.getElementById('message');
-  const intervalInput = document.getElementById('interval');
+  const minIntervalInput = document.getElementById('minInterval');
+  const maxIntervalInput = document.getElementById('maxInterval');
   const startButton = document.getElementById('startButton');
   const statusDiv = document.getElementById('status');
   const logList = document.getElementById('logList');
@@ -160,6 +161,12 @@ document.addEventListener('DOMContentLoaded', () => {
   function startSending() {
     if (!messageInput.value.trim()) return showStatus('Isi template pesan terlebih dahulu.', 'error');
     if (!contacts.length) return showStatus('Impor file CSV/Excel atau tempel data kontak terlebih dahulu.', 'error');
+    const minDelay = Number(minIntervalInput.value);
+    const maxDelay = Number(maxIntervalInput.value);
+    if (!Number.isInteger(minDelay) || !Number.isInteger(maxDelay) || minDelay < 1 || maxDelay < 1 || minDelay > 3600 || maxDelay > 3600) {
+      return showStatus('Jeda harus berupa angka bulat antara 1 sampai 3600 detik.', 'error');
+    }
+    if (minDelay > maxDelay) return showStatus('Jeda minimum tidak boleh lebih besar dari jeda maksimum.', 'error');
     isSending = true;
     startButton.textContent = 'Hentikan Pengiriman';
     currentIndex = 0;
@@ -217,7 +224,15 @@ document.addEventListener('DOMContentLoaded', () => {
       showStatus('Gagal memproses ' + (contact.name || contact.phone_number) + ': ' + error.message, 'error');
     }
     currentIndex++;
-    sendTimer = setTimeout(sendNextMessage, Math.max(1, Number(intervalInput.value) || 5) * 1000);
+    if (isSending && currentIndex < contacts.length) {
+      const minDelay = Number(minIntervalInput.value);
+      const maxDelay = Number(maxIntervalInput.value);
+      const delaySeconds = Math.floor(Math.random() * (maxDelay - minDelay + 1)) + minDelay;
+      showStatus('Menunggu ' + delaySeconds + ' detik sebelum kontak berikutnya...', 'success');
+      sendTimer = setTimeout(sendNextMessage, delaySeconds * 1000);
+    } else if (isSending) {
+      sendNextMessage();
+    }
   }
 
   function isValidPhoneNumber(phone) {
