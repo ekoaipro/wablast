@@ -312,7 +312,7 @@ document.addEventListener('DOMContentLoaded', () => {
       acc[item.status] = (acc[item.status] || 0) + 1;
       return acc;
     }, {});
-    logSummary.textContent = 'Total: ' + sendLogs.length + ' | Diproses: ' + (counts['Diproses'] || 0) + ' | Gagal: ' + (counts['Gagal'] || 0);
+    logSummary.textContent = 'Total: ' + sendLogs.length + ' | Terkirim: ' + ((counts['Terkirim'] || 0) + (counts['Diproses'] || 0)) + ' | Gagal: ' + (counts['Gagal'] || 0);
     sendLogs.slice(0, 100).forEach(item => {
       const line = document.createElement('div');
       line.className = 'log-entry';
