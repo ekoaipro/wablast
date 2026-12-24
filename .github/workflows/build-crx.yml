@@ -7,7 +7,7 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   package:
@@ -55,6 +55,26 @@ jobs:
           mv dist/wa-blast.crx dist/WA-BLAST.crx
           cd dist/wa-blast
           zip -qr ../WA-BLAST.zip .
+
+
+      - name: Publish ZIP into repository
+        if: github.ref_type == 'branch'
+        shell: bash
+        env:
+          TARGET_BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p downloads
+          cp dist/WA-BLAST.zip "downloads/WA-BLAST-v${GITHUB_REF_NAME}.zip"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add downloads/
+          if git diff --cached --quiet; then
+            echo "No ZIP changes to publish."
+            exit 0
+          fi
+          git commit -m "Publish WA BLAST ZIP [skip ci]"
+          git push origin "HEAD:${TARGET_BRANCH}"
 
       - name: Publish build artifacts
         uses: actions/upload-artifact@v4
