@@ -173,7 +173,7 @@ async function startQueue(message) {
   }
   const state = {
     running: true, paused: false, waiting: false, processing: false, index: 0, contacts,
-    message: String(message.message || ''), minDelay, maxDelay, tabId: null
+    message: String(message.message || ''), imageDataUrl: String(message.imageDataUrl || ''), imageName: String(message.imageName || ''), minDelay, maxDelay, tabId: null
   };
   await chrome.storage.local.set({ [STATE_KEY]: state });
   notify('Antrean dimulai untuk ' + contacts.length + ' kontak.', 'success');
@@ -274,7 +274,7 @@ async function processNext() {
     state.processing = false;
     await chrome.storage.local.set({ [STATE_KEY]: state });
     const text = state.message.replaceAll('[Name]', contact.name || '').replaceAll('[Company]', contact.company_name || '');
-    const url = 'https://web.whatsapp.com/send?phone=' + encodeURIComponent(digits) + '&text=' + encodeURIComponent(text);
+    const url = 'https://web.whatsapp.com/send?phone=' + encodeURIComponent(digits) + (state.imageDataUrl ? '' : '&text=' + encodeURIComponent(text));
     await chrome.tabs.update(tab.id, { url, active: true });
     notify('Membuka chat ' + (contact.name || digits) + ' (' + (state.index + 1) + '/' + state.contacts.length + ').', 'success');
   } catch (error) {
@@ -297,34 +297,73 @@ async function attemptSend(tabId) {
   try {
     const results = await chrome.scripting.executeScript({
       target: { tabId },
-      func: async () => {
-        const deadline = Date.now() + 60000;
-        while (Date.now() < deadline) {
-          const selectors = [
-            '[data-testid="compose-btn-send"]',
-            'button[aria-label="Send"]',
-            'button[aria-label="Kirim"]',
-            'button[aria-label*="Send"]',
-            'button[aria-label*="Kirim"]'
-          ];
-          let button = selectors.map(selector => document.querySelector(selector)).find(Boolean);
+      args: [state.imageDataUrl || '', state.imageName || '', state.message.replaceAll('[Name]', contact.name || '').replaceAll('[Company]', contact.company_name || '')],
+      func: async (imageDataUrl, imageName, caption) => {
+        const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+        const visible = element => element && element.getBoundingClientRect().width > 0 && element.getBoundingClientRect().height > 0;
+        const findSendButton = () => {
+          const selectors = ['[data-testid="compose-btn-send"]','[data-testid="send"]','button[aria-label="Send"]','button[aria-label="Kirim"]','button[aria-label*="Send"]','button[aria-label*="Kirim"]'];
+          let button = selectors.map(selector => Array.from(document.querySelectorAll(selector)).find(visible)).find(Boolean);
           if (button && !button.matches('button')) button = button.closest('button,[role="button"]') || button;
           if (!button) {
-            const icon = document.querySelector('[data-icon="send"]');
+            const icon = Array.from(document.querySelectorAll('[data-icon="send"]')).find(visible);
             button = icon && (icon.closest('button,[role="button"]') || icon);
           }
-          const visible = button && button.getBoundingClientRect().width > 0 && button.getBoundingClientRect().height > 0;
-          if (visible && !button.disabled && button.getAttribute('aria-disabled') !== 'true') {
+          return button;
+        };
+        if (imageDataUrl) {
+          try {
+            const response = await fetch(imageDataUrl);
+            const blob = await response.blob();
+            const file = new File([blob], imageName || 'wa-blast-photo.jpg', { type: blob.type || 'image/jpeg' });
+            const transfer = new DataTransfer();
+            transfer.items.add(file);
+            const deadline = Date.now() + 15000;
+            let input = null;
+            while (Date.now() < deadline && !input) {
+              input = Array.from(document.querySelectorAll('input[type="file"]')).find(el => !el.disabled && (!el.accept || /image|\*/i.test(el.accept)));
+              if (!input) await wait(300);
+            }
+            if (!input) return { ok: false, detail: 'Tombol lampiran foto WhatsApp tidak ditemukan.' };
+            input.files = transfer.files;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            const previewDeadline = Date.now() + 20000;
+            let captionBox = null;
+            while (Date.now() < previewDeadline) {
+              const editables = Array.from(document.querySelectorAll('[contenteditable="true"],[role="textbox"]')).filter(visible);
+              captionBox = editables[editables.length - 1] || null;
+              if (findSendButton()) break;
+              await wait(400);
+            }
+            if (!findSendButton()) return { ok: false, detail: 'Pratinjau foto WhatsApp tidak muncul atau tombol kirim tidak ditemukan.' };
+            if (caption && captionBox) {
+              captionBox.focus();
+              document.execCommand('insertText', false, caption);
+              captionBox.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: caption }));
+            }
+            await wait(500);
+            const send = findSendButton();
+            if (!send || send.disabled || send.getAttribute('aria-disabled') === 'true') return { ok: false, detail: 'Tombol kirim foto belum siap.' };
+            send.click();
+            await wait(2500);
+            return { ok: true, detail: 'Foto dan caption dikirim melalui WhatsApp Web.' };
+          } catch (error) {
+            return { ok: false, detail: 'Gagal menyiapkan foto: ' + (error.message || String(error)) };
+          }
+        }
+        const deadline = Date.now() + 60000;
+        while (Date.now() < deadline) {
+          const button = findSendButton();
+          if (visible(button) && !button.disabled && button.getAttribute('aria-disabled') !== 'true') {
             button.click();
-            await new Promise(resolve => setTimeout(resolve, 1500));
+            await wait(1500);
             const composer = document.querySelector('[contenteditable="true"][data-tab], footer [contenteditable="true"], [role="textbox"][contenteditable="true"]');
             const remainingText = composer ? (composer.innerText || composer.textContent || '').trim() : '';
-            if (!remainingText) {
-              return { ok: true, detail: 'Pesan terkirim; kolom pesan sudah kosong setelah tombol kirim ditekan.' };
-            }
+            if (!remainingText) return { ok: true, detail: 'Pesan terkirim; kolom pesan sudah kosong setelah tombol kirim ditekan.' };
             return { ok: false, detail: 'Pesan belum terkonfirmasi terkirim; teks masih ada di kolom pesan.' };
           }
-          await new Promise(resolve => setTimeout(resolve, 1000));
+          await wait(1000);
         }
         return { ok: false, detail: 'Kolom pesan atau tombol Kirim tidak ditemukan setelah menunggu 60 detik.' };
       }
