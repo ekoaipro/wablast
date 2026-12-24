@@ -162,9 +162,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function restoreQueueState() {
     try {
-      const response = await chrome.runtime.sendMessage({ type: 'WA_BLAST_GET_STATE' });
-      if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Status antrean tidak tersedia.');
-      const state = response.state;
+      const stored = await chrome.storage.local.get({ waBlastQueueState: null });
+      const state = stored.waBlastQueueState || null;
       isSending = Boolean(state && state.running);
       startButton.disabled = isSending;
       startButton.textContent = isSending ? 'Pengiriman Berjalan' : 'Mulai Mengirim';
@@ -216,10 +215,10 @@ document.addEventListener('DOMContentLoaded', () => {
     pauseButton.disabled = true;
     try {
       // Background queue is authoritative; popup state may be stale after it is reopened.
-      const snapshot = await chrome.runtime.sendMessage({ type: 'WA_BLAST_GET_STATE' });
-      if (!snapshot || !snapshot.ok) throw new Error(snapshot && snapshot.error ? snapshot.error : 'Status antrean tidak tersedia.');
-      if (!snapshot.state || !snapshot.state.running) throw new Error('Tidak ada pengiriman aktif untuk dijeda atau dilanjutkan.');
-      const resume = Boolean(snapshot.state.paused);
+      const stored = await chrome.storage.local.get({ waBlastQueueState: null });
+      const state = stored.waBlastQueueState || null;
+      if (!state || !state.running) throw new Error('Tidak ada pengiriman aktif untuk dijeda atau dilanjutkan.');
+      const resume = Boolean(state.paused);
       const response = await chrome.runtime.sendMessage({ type: resume ? 'WA_BLAST_RESUME' : 'WA_BLAST_PAUSE' });
       if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Tidak ada konfirmasi dari background.');
       isSending = true;
