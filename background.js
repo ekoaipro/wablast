@@ -46,10 +46,14 @@ chrome.alarms.onAlarm.addListener(alarm => {
 async function startQueue(message) {
   const contacts = Array.isArray(message.contacts) ? message.contacts : [];
   if (!contacts.length) throw new Error('Tidak ada kontak dalam antrean.');
+  const minDelay = Number(message.minDelay);
+  const maxDelay = Number(message.maxDelay);
+  if (!Number.isInteger(minDelay) || !Number.isInteger(maxDelay) || minDelay < 5 || maxDelay > 60 || minDelay > maxDelay) {
+    throw new Error('Rentang jeda harus berupa angka bulat 5 sampai 60 detik, dan minimum tidak boleh melebihi maksimum.');
+  }
   const state = {
     running: true, paused: false, waiting: false, processing: false, index: 0, contacts,
-    message: String(message.message || ''), minDelay: Number(message.minDelay),
-    maxDelay: Number(message.maxDelay), tabId: null
+    message: String(message.message || ''), minDelay, maxDelay, tabId: null
   };
   await chrome.storage.local.set({ [STATE_KEY]: state });
   notify('Antrean dimulai untuk ' + contacts.length + ' kontak.', 'success');
@@ -214,8 +218,8 @@ async function scheduleNext() {
   const state = await getState();
   if (!state || !state.running || state.paused || state.waiting) return;
   if (state.index >= state.contacts.length) return processNext();
-  const min = Math.max(1, Number(state.minDelay) || 1);
-  const max = Math.max(min, Number(state.maxDelay) || min);
+  const min = Math.max(5, Math.min(60, Number(state.minDelay) || 5));
+  const max = Math.max(min, Math.min(60, Number(state.maxDelay) || 60));
   const delaySeconds = Math.floor(Math.random() * (max - min + 1)) + min;
   notify('Menunggu ' + delaySeconds + ' detik sebelum kontak berikutnya.', 'success');
   await chrome.alarms.create(ALARM_NAME, { when: Date.now() + delaySeconds * 1000 });
