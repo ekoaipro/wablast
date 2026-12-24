@@ -1,7 +1,8 @@
 (function () {
   'use strict';
   const LEGACY_PUBLIC_KEY = 'sfplqRgqy75iFnoCAevzMKiYMhA9AKhL1aRpDz82n1U';
-  const PRODUCT = 'WABLAST-CRX';
+  const PRODUCT = 'WBCRX';
+  const LEGACY_PRODUCT = 'WABLAST-CRX';
   const DEVICE_KEY = 'waBlastDeviceId';
   const LICENSE_KEY = 'waBlastLicenseKey';
 
@@ -78,7 +79,7 @@
       const payloadBytes = decodeBase64Url(parts[0]);
       const signature = decodeBase64Url(parts[1]);
       const payload = JSON.parse(new TextDecoder().decode(payloadBytes));
-      if (payload.version !== 1 || payload.product !== PRODUCT || payload.licenseType !== 'lifetime') {
+      if (payload.version !== 1 || payload.product !== LEGACY_PRODUCT || payload.licenseType !== 'lifetime') {
         return { valid: false, reason: 'Lisensi tidak cocok dengan produk WA BLAST.' };
       }
       if (payload.deviceId !== expectedDeviceId) return { valid: false, reason: 'License Key bukan untuk perangkat ini.' };
