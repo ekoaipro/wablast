@@ -82,7 +82,17 @@ async function createScheduledCampaign(message) {
   const queue = await getState();
   if (queue && queue.running) throw new Error('Masih ada pengiriman aktif. Selesaikan atau hentikan dahulu.');
   const current = await getScheduledCampaign();
-  if (current.schedule && current.schedule.status === 'scheduled') throw new Error('Masih ada jadwal aktif. Batalkan jadwal lama terlebih dahulu.');
+  if (current.schedule && current.schedule.status === 'scheduled') {
+    if (Number(current.schedule.scheduleAt) <= Date.now()) {
+      current.schedule.status = 'missed';
+      current.schedule.statusLabel = 'Terlewat - waktu jadwal sudah lewat';
+      current.schedule.missedAt = Date.now();
+      await chrome.storage.local.set({ [SCHEDULE_KEY]: current.schedule });
+      await chrome.alarms.clear(SCHEDULE_ALARM);
+    } else {
+      throw new Error('Masih ada jadwal aktif. Batalkan jadwal lama terlebih dahulu.');
+    }
+  }
   const schedule = { status: 'scheduled', statusLabel: 'Menunggu', scheduleAt, contacts,
     message: String(message.message || ''), minDelay, maxDelay, createdAt: Date.now() };
   await chrome.storage.local.set({ [SCHEDULE_KEY]: schedule });
@@ -98,8 +108,9 @@ async function getScheduledCampaign() {
 
 async function cancelScheduledCampaign() {
   const current = await getScheduledCampaign();
-  if (!current.schedule || current.schedule.status !== 'scheduled') throw new Error('Tidak ada jadwal yang menunggu.');
+  if (!current.schedule || !['scheduled', 'missed', 'failed'].includes(current.schedule.status)) throw new Error('Tidak ada jadwal aktif atau tertinggal untuk dibatalkan.');
   await chrome.alarms.clear(SCHEDULE_ALARM);
+  await chrome.alarms.clear(SCHEDULE_WATCHDOG);
   current.schedule.status = 'cancelled';
   current.schedule.statusLabel = 'Dibatalkan';
   current.schedule.cancelledAt = Date.now();
