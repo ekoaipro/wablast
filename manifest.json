@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "WA BLAST",
   "short_name": "WA BLAST",
-  "version": "1.4.8",
+  "version": "1.4.9",
   "description": "WA BLAST - WhatsApp CRM and bulk messaging assistant",
   "permissions": [
     "activeTab",
