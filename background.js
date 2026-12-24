@@ -2,7 +2,8 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local' || !changes[STATE_KEY]) return;
   const oldState = changes[STATE_KEY].oldValue;
   const state = changes[STATE_KEY].newValue;
-  if (!state || !state.running) {
+  if (!state || !state.running || state.paused) {
+    // Hapus alarm saat Jeda/Stop agar alarm lama tidak mencoba memulai kontak berikutnya.
     chrome.alarms.clear(ALARM_NAME);
     return;
   }
