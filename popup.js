@@ -116,19 +116,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function restoreScheduleState() {
     try {
-      const response = await sendBackgroundMessage({ type: 'WA_BLAST_GET_SCHEDULE' });
-      if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Status jadwal tidak tersedia.');
-      const schedule = response.schedule;
+      // Baca langsung dari storage agar pemulihan jadwal tidak bergantung pada
+      // message port service worker yang dapat tertutup saat Chrome membangunkannya.
+      const stored = await chrome.storage.local.get('waBlastScheduledCampaign');
+      const schedule = stored.waBlastScheduledCampaign;
       if (schedule && schedule.status === 'scheduled') {
         scheduleAtInput.value = new Date(schedule.scheduleAt - new Date().getTimezoneOffset() * 60000).toISOString().slice(0,16);
         showScheduleStatus('Menunggu jadwal: ' + new Date(schedule.scheduleAt).toLocaleString() + '. Chrome harus tetap berjalan.', 'success');
         cancelScheduleButton.style.display = 'block';
       } else if (schedule && schedule.status) {
-        showScheduleStatus('Status terakhir: ' + schedule.statusLabel + '.', 'success');
+        showScheduleStatus('Status terakhir: ' + (schedule.statusLabel || schedule.status) + '.', 'success');
+        cancelScheduleButton.style.display = 'none';
+      } else {
+        showScheduleStatus('Belum ada jadwal pengiriman.', 'success');
         cancelScheduleButton.style.display = 'none';
       }
     } catch (error) {
-      showScheduleStatus('Tidak dapat memulihkan jadwal: ' + error.message, 'error');
+      showScheduleStatus('Tidak dapat memulihkan jadwal dari penyimpanan: ' + error.message, 'error');
     }
   }
 
