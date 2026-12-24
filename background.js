@@ -340,8 +340,8 @@ async function attemptSend(tabId) {
             await wait(1500);
             const composer = document.querySelector('[contenteditable="true"][data-tab], footer [contenteditable="true"], [role="textbox"][contenteditable="true"]');
             const remainingText = composer ? (composer.innerText || composer.textContent || '').trim() : '';
-            if (!remainingText) return { ok: true, detail: 'Pesan terkirim; kolom pesan sudah kosong setelah tombol kirim ditekan.' };
-            return { ok: false, detail: 'Pesan belum terkonfirmasi terkirim; teks masih ada di kolom pesan.' };
+            if (!remainingText) return { ok: true, detail: 'Pesan terkirim.' };
+            return { ok: false, detail: 'Pengiriman belum terkonfirmasi.' };
           }
           await wait(1000);
         }
@@ -365,7 +365,7 @@ async function finishContact(state, contact, status, detail) {
   latest.processing = false;
   latest.index = Math.max(latest.index, state.index + 1);
   await chrome.storage.local.set({ [STATE_KEY]: latest });
-  notify((status === 'Terkirim' ? 'Pesan terkirim: ' : 'Gagal: ') + (contact.name || contact.phone_number) + '. ' + detail, status === 'Terkirim' ? 'success' : 'error');
+  notify((status === 'Terkirim' ? 'Terkirim: ' : 'Gagal: ') + (contact.name || contact.phone_number) + '.', status === 'Terkirim' ? 'success' : 'error');
   await scheduleNext();
 }
 
