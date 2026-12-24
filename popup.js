@@ -6,12 +6,20 @@ document.addEventListener('DOMContentLoaded', () => {
   const intervalInput = document.getElementById('interval');
   const startButton = document.getElementById('startButton');
   const statusDiv = document.getElementById('status');
+  const logList = document.getElementById('logList');
+  const exportLogsButton = document.getElementById('exportLogs');
+  const clearLogsButton = document.getElementById('clearLogs');
+  const logSummary = document.getElementById('logSummary');
+  let sendLogs = [];
 
   let contacts = [];
   let currentIndex = 0;
   let isSending = false;
   let sendTimer = null;
 
+  loadLogs();
+  exportLogsButton.addEventListener('click', exportLogs);
+  clearLogsButton.addEventListener('click', clearLogs);
   importButton.addEventListener('click', () => fileInput.click());
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files && fileInput.files[0];
@@ -198,8 +206,14 @@ document.addEventListener('DOMContentLoaded', () => {
           return false;
         }
       });
-      showStatus(result[0] && result[0].result ? 'Pesan diproses untuk ' + (contact.name || contact.phone_number) : 'Tombol kirim tidak ditemukan untuk ' + (contact.name || contact.phone_number), result[0] && result[0].result ? 'success' : 'error');
+      const sent = Boolean(result[0] && result[0].result);
+      const detail = sent
+        ? 'Tombol kirim WhatsApp diklik; status penerimaan pesan tidak dapat diverifikasi.'
+        : 'Tombol kirim tidak ditemukan.';
+      await addLog(contact, sent ? 'Diproses' : 'Gagal', detail);
+      showStatus(sent ? 'Pesan diproses untuk ' + (contact.name || contact.phone_number) : 'Tombol kirim tidak ditemukan untuk ' + (contact.name || contact.phone_number), sent ? 'success' : 'error');
     } catch (error) {
+      await addLog(contact, 'Gagal', error.message);
       showStatus('Gagal memproses ' + (contact.name || contact.phone_number) + ': ' + error.message, 'error');
     }
     currentIndex++;
@@ -209,6 +223,85 @@ document.addEventListener('DOMContentLoaded', () => {
   function isValidPhoneNumber(phone) {
     return typeof phone === 'string' && phone.replace(/\D/g, '').length >= 10;
   }
+  async function loadLogs() {
+    try {
+      const result = await chrome.storage.local.get({ waBlastLogs: [] });
+      sendLogs = Array.isArray(result.waBlastLogs) ? result.waBlastLogs : [];
+      renderLogs();
+    } catch (error) {
+      showStatus('Tidak dapat membaca log lokal: ' + error.message, 'error');
+    }
+  }
+
+  async function addLog(contact, status, detail) {
+    const entry = {
+      time: new Date().toISOString(),
+      name: contact.name || '',
+      company: contact.company_name || '',
+      phone: contact.phone_number || '',
+      status,
+      detail: detail || ''
+    };
+    sendLogs.unshift(entry);
+    sendLogs = sendLogs.slice(0, 5000);
+    try {
+      await chrome.storage.local.set({ waBlastLogs: sendLogs });
+    } catch (error) {
+      showStatus('Log gagal disimpan: ' + error.message, 'error');
+    }
+    renderLogs();
+  }
+
+  function renderLogs() {
+    if (!logList) return;
+    logList.replaceChildren();
+    const counts = sendLogs.reduce((acc, item) => {
+      acc[item.status] = (acc[item.status] || 0) + 1;
+      return acc;
+    }, {});
+    logSummary.textContent = 'Total: ' + sendLogs.length + ' | Diproses: ' + (counts['Diproses'] || 0) + ' | Gagal: ' + (counts['Gagal'] || 0);
+    sendLogs.slice(0, 100).forEach(item => {
+      const line = document.createElement('div');
+      line.className = 'log-entry';
+      const heading = document.createElement('strong');
+      heading.textContent = (item.status === 'Diproses' ? '✓ ' : '✕ ') + (item.name || item.phone) + ' — ' + item.status;
+      const meta = document.createElement('small');
+      meta.textContent = new Date(item.time).toLocaleString() + ' · ' + item.phone;
+      const detail = document.createElement('div');
+      detail.textContent = item.detail || '';
+      line.append(heading, meta, detail);
+      logList.appendChild(line);
+    });
+    if (!sendLogs.length) {
+      const empty = document.createElement('div');
+      empty.textContent = 'Belum ada aktivitas pengiriman.';
+      logList.appendChild(empty);
+    }
+  }
+
+  function exportLogs() {
+    if (!sendLogs.length) return showStatus('Belum ada log untuk diekspor.', 'error');
+    const columns = ['Waktu', 'Nama', 'Perusahaan', 'Nomor Telepon', 'Status', 'Keterangan'];
+    const rows = sendLogs.map(item => [item.time, item.name, item.company, item.phone, item.status, item.detail]);
+    const csvCell = value => '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"';
+    const csv = '\\uFEFF' + [columns, ...rows].map(row => row.map(csvCell).join(',')).join('\\r\\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'laporan-wa-blast-' + new Date().toISOString().slice(0, 10) + '.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+    showStatus('Laporan CSV berhasil dibuat.', 'success');
+  }
+
+  async function clearLogs() {
+    if (!confirm('Hapus seluruh log aktivitas WA BLAST?')) return;
+    sendLogs = [];
+    await chrome.storage.local.set({ waBlastLogs: [] });
+    renderLogs();
+    showStatus('Log aktivitas dihapus.', 'success');
+  }
+
   function showStatus(message, type) {
     statusDiv.textContent = message;
     statusDiv.className = type;
