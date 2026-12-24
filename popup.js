@@ -35,7 +35,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!imported.length) throw new Error('Tidak ada kontak valid. Pastikan file memiliki kolom Nama dan WA.');
       const escapeCell = value => '"' + String(value || '').replace(/"/g, '""') + '"';
       contactData.value = [['Nama', 'WA'], ...imported.map(c => [c.name, c.phone_number])]
-        .map(row => row.map(escapeCell).join(',')).join('\\n');
+        .map(row => row.map(escapeCell).join(',')).join('\n');
       contacts = imported;
       showStatus(imported.length + ' kontak berhasil dimuat. Periksa data sebelum memulai blast.', 'success');
     } catch (error) {
