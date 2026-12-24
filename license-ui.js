@@ -3,6 +3,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   const app = document.getElementById('appContent');
   const deviceField = document.getElementById('deviceId');
   const keyField = document.getElementById('licenseKey');
+  const licenseFile = document.getElementById('licenseFile');
   const activateButton = document.getElementById('activateLicense');
   const copyButton = document.getElementById('copyDeviceId');
   const message = document.getElementById('licenseMessage');
@@ -34,8 +35,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   } else {
     gate.hidden = false;
     app.hidden = true;
-    showMessage(current.reason || 'Masukkan License Key untuk mengaktifkan aplikasi.', 'error');
+    showMessage(current.reason || 'Masukkan lisensi untuk mengaktifkan aplikasi.', 'error');
   }
+
+  licenseFile.addEventListener('change', async () => {
+    const file = licenseFile.files && licenseFile.files[0];
+    if (!file) return;
+    try {
+      keyField.value = await file.text();
+      showMessage('File lisensi berhasil dimuat. Klik Aktifkan Lisensi.', 'success');
+    } catch (_) {
+      showMessage('File lisensi tidak dapat dibaca.', 'error');
+    } finally {
+      licenseFile.value = '';
+    }
+  });
 
   copyButton.addEventListener('click', async () => {
     try {
@@ -50,7 +64,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   activateButton.addEventListener('click', async () => {
     const key = keyField.value.trim();
-    if (!key) return showMessage('Masukkan License Key terlebih dahulu.', 'error');
+    if (!key) return showMessage('Masukkan License Key atau file lisensi terlebih dahulu.', 'error');
     activateButton.disabled = true;
     try {
       const result = await WABlastLicense.verifyKey(key, deviceId);
