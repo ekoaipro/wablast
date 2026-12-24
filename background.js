@@ -23,6 +23,12 @@ const LOG_KEY = 'waBlastLogs';
 const ALARM_NAME = 'waBlastNext';
 const SCHEDULE_KEY = 'waBlastScheduledCampaign';
 const SCHEDULE_ALARM = 'waBlastScheduledStart';
+const SCHEDULE_WATCHDOG = 'waBlastScheduleWatchdog';
+
+// Alarm berkala menjadi cadangan jika alarm jadwal satu kali terlambat/terlewat.
+chrome.alarms.create(SCHEDULE_WATCHDOG, { periodInMinutes: 1 }).catch(error => {
+  console.error('Gagal mengaktifkan pemeriksa jadwal:', error);
+});
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || !message.type) return;
@@ -51,11 +57,17 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 
 chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === ALARM_NAME) processNext();
-  if (alarm.name === SCHEDULE_ALARM) startScheduledCampaign();
+  if (alarm.name === SCHEDULE_ALARM || alarm.name === SCHEDULE_WATCHDOG) startScheduledCampaign();
 });
 
-chrome.runtime.onStartup.addListener(() => recoverScheduledCampaign());
-chrome.runtime.onInstalled.addListener(() => recoverScheduledCampaign());
+chrome.runtime.onStartup.addListener(() => {
+  chrome.alarms.create(SCHEDULE_WATCHDOG, { periodInMinutes: 1 });
+  recoverScheduledCampaign();
+});
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.alarms.create(SCHEDULE_WATCHDOG, { periodInMinutes: 1 });
+  recoverScheduledCampaign();
+});
 
 async function createScheduledCampaign(message) {
   const scheduleAt = Number(message.scheduleAt);
@@ -124,8 +136,16 @@ async function startScheduledCampaign() {
   schedule.statusLabel = 'Dimulai';
   schedule.startedAt = Date.now();
   await chrome.storage.local.set({ [SCHEDULE_KEY]: schedule });
-  await startQueue(schedule);
-  notifySchedule('Waktu jadwal tiba. Pengiriman otomatis dimulai.', 'success', { started: true });
+  try {
+    await startQueue(schedule);
+    notifySchedule('Waktu jadwal tiba. Pengiriman otomatis dimulai.', 'success', { started: true });
+  } catch (error) {
+    schedule.status = 'failed';
+    schedule.statusLabel = 'Gagal: ' + (error.message || String(error));
+    schedule.failedAt = Date.now();
+    await chrome.storage.local.set({ [SCHEDULE_KEY]: schedule });
+    notifySchedule('Jadwal gagal memulai pengiriman: ' + (error.message || String(error)), 'error');
+  }
 }
 
 function notifySchedule(text, status, extra = {}) {
