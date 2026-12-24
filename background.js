@@ -109,7 +109,13 @@ async function attemptSend(tabId) {
           const visible = button && button.getBoundingClientRect().width > 0 && button.getBoundingClientRect().height > 0;
           if (visible && !button.disabled && button.getAttribute('aria-disabled') !== 'true') {
             button.click();
-            return { ok: true, detail: 'Tombol kirim WhatsApp diklik.' };
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            const composer = document.querySelector('[contenteditable="true"][data-tab], footer [contenteditable="true"], [role="textbox"][contenteditable="true"]');
+            const remainingText = composer ? (composer.innerText || composer.textContent || '').trim() : '';
+            if (!remainingText) {
+              return { ok: true, detail: 'Pesan terkirim; kolom pesan sudah kosong setelah tombol kirim ditekan.' };
+            }
+            return { ok: false, detail: 'Pesan belum terkonfirmasi terkirim; teks masih ada di kolom pesan.' };
           }
           await new Promise(resolve => setTimeout(resolve, 1000));
         }
@@ -117,7 +123,7 @@ async function attemptSend(tabId) {
       }
     });
     const result = results && results[0] && results[0].result;
-    await finishContact(state, contact, result && result.ok ? 'Diproses' : 'Gagal',
+    await finishContact(state, contact, result && result.ok ? 'Terkirim' : 'Gagal',
       result && result.detail ? result.detail : 'WhatsApp Web tidak mengembalikan hasil pengiriman.');
   } catch (error) {
     await finishContact(state, contact, 'Gagal', 'Gagal menjalankan proses pada WhatsApp Web: ' + error.message);
@@ -128,7 +134,7 @@ async function finishContact(state, contact, status, detail) {
   await recordLog(contact, status, detail);
   state.waiting = false; state.processing = false; state.index++;
   await chrome.storage.local.set({ [STATE_KEY]: state });
-  notify((status === 'Diproses' ? 'Pesan diproses: ' : 'Gagal: ') + (contact.name || contact.phone_number) + '. ' + detail, status === 'Diproses' ? 'success' : 'error');
+  notify((status === 'Terkirim' ? 'Pesan terkirim: ' : 'Gagal: ') + (contact.name || contact.phone_number) + '. ' + detail, status === 'Terkirim' ? 'success' : 'error');
   scheduleNext(state);
 }
 
