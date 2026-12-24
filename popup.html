@@ -32,15 +32,6 @@
     .log-entry { border-bottom: 1px solid #eee; padding: 7px 0; overflow-wrap: anywhere; }
     .log-entry small { display: block; color: #666; margin: 3px 0; }
 
-    .contact-tools { border:1px solid #d8f1df; border-radius:7px; padding:10px; margin:10px 0 15px; background:#fff; }
-    .contact-tools input { margin-bottom:7px; }
-    .contact-buttons { display:flex; gap:7px; }
-    .contact-buttons button { flex:1; padding:8px 5px; font-size:12px; }
-    #contactLibrary { max-height:150px; overflow:auto; border-top:1px solid #eee; margin-top:8px; }
-    .contact-row { display:flex; align-items:center; gap:7px; padding:6px 0; border-bottom:1px solid #eee; font-size:12px; }
-    .contact-row input { width:auto; margin:0; }
-    .contact-row span { flex:1; overflow-wrap:anywhere; }
-    .contact-row button { width:auto; padding:4px 7px; background:#777; font-size:11px; }
     .support-actions { display:flex; gap:9px; margin-top:16px; padding-top:13px; border-top:1px solid #d8f1df; }
     .support-actions a { flex:1; display:block; box-sizing:border-box; text-align:center; text-decoration:none; background:#087a3b; color:#fff; padding:10px 8px; border-radius:6px; font-size:13px; font-weight:700; }
     .support-actions a:hover { background:#065f30; }
@@ -51,23 +42,6 @@
 </head>
 <body>
   <header class="brand"><img src="assets/wa-blast-logo.svg" alt="WA BLAST logo"><div><h1>WA <span>BLAST</span></h1><small>WhatsApp Bulk Sender</small></div></header>
-  <section class="contact-tools">
-    <strong>Database Kontak</strong>
-    <div class="variables-info">Tambah kontak satu per satu atau impor CSV / Excel. Kontak tersimpan di perangkat ini.</div>
-    <input id="manualName" type="text" placeholder="Nama kontak">
-    <input id="manualPhone" type="tel" placeholder="Nomor WhatsApp, contoh 6281234567890">
-    <div class="contact-buttons">
-      <button id="addContact" type="button">Tambah Kontak</button>
-      <button id="importContacts" class="import-button" type="button">Import CSV / Excel</button>
-    </div>
-    <input id="contactFile" type="file" accept=".csv,.xlsx" hidden>
-    <div class="contact-buttons" style="margin-top:7px;">
-      <button id="selectAllContacts" type="button">Pilih Semua</button>
-      <button id="clearContactSelection" type="button" style="background:#777;">Kosongkan Pilihan</button>
-    </div>
-    <div id="contactCount" class="variables-info">0 kontak tersimpan · 0 dipilih untuk blast</div>
-    <div id="contactLibrary"></div>
-  </section>
   <div class="form-group">
     <label>Data Kontak (opsional, tempel langsung)</label>
     <input id="contactFile" type="file" accept=".csv,.xlsx" hidden>
