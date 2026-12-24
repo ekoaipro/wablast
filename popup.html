@@ -46,15 +46,15 @@
     <label>Database Kontak (CSV / Excel)</label>
     <input id="contactFile" type="file" accept=".csv,.xlsx" hidden>
     <button id="importContacts" class="import-button" type="button">Import Kontak CSV / Excel</button>
-    <div class="variables-info">Kolom yang dikenali: Nama, Perusahaan (opsional), Nomor Telepon. Excel gunakan format .xlsx.</div>
+    <div class="variables-info">Format kolom: Nama, WA. Excel gunakan format .xlsx.</div>
     <label for="contactData">Data Kontak</label>
-    <textarea id="contactData" rows="6" placeholder="Nama,Perusahaan,Nomor Telepon&#10;Budi,PT Contoh,6281234567890"></textarea>
-    <div class="variables-info">Bisa juga tempel data CSV langsung di kotak ini. Format: Nama, Perusahaan, Nomor Telepon.</div>
+    <textarea id="contactData" rows="6" placeholder="Nama,WA&#10;Budi,6281234567890"></textarea>
+    <div class="variables-info">Bisa juga tempel data CSV langsung di kotak ini. Format: Nama, WA.</div>
   </div>
   <div class="form-group">
     <label for="message">Template Pesan</label>
-    <div class="variables-info">Variabel: [Name], [Company]</div>
-    <textarea id="message" rows="4" placeholder="Halo [Name], kami ingin menawarkan layanan untuk [Company]."></textarea>
+    <div class="variables-info">Variabel: [Name]</div>
+    <textarea id="message" rows="4" placeholder="Halo [Name], kami ingin menawarkan layanan."></textarea>
   </div>
   <div class="form-group">
     <label>Rentang jeda pengiriman (detik)</label>
