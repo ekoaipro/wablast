@@ -21,6 +21,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let sendTimer = null;
 
   loadLogs();
+  restoreQueueState();
   exportLogsButton.addEventListener('click', exportLogs);
   clearLogsButton.addEventListener('click', clearLogs);
   importButton.addEventListener('click', () => fileInput.click());
@@ -159,6 +160,26 @@ document.addEventListener('DOMContentLoaded', () => {
     })).filter(c => c.phone_number.replace(/\D/g, '').length >= 8);
   }
 
+  async function restoreQueueState() {
+    try {
+      const response = await chrome.runtime.sendMessage({ type: 'WA_BLAST_GET_STATE' });
+      if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Status antrean tidak tersedia.');
+      const state = response.state;
+      isSending = Boolean(state && state.running);
+      startButton.disabled = isSending;
+      startButton.textContent = isSending ? 'Pengiriman Berjalan' : 'Mulai Mengirim';
+      pauseButton.disabled = !isSending;
+      stopButton.disabled = !isSending;
+      pauseButton.textContent = isSending && state.paused ? 'Lanjutkan' : 'Jeda';
+      if (isSending) {
+        const progress = Math.min(Number(state.index || 0), (state.contacts || []).length);
+        showStatus((state.paused ? 'Pengiriman sedang dijeda.' : 'Pengiriman masih berjalan.') + ' Progres: ' + progress + '/' + (state.contacts || []).length + ' kontak.', 'success');
+      }
+    } catch (error) {
+      showStatus('Tidak dapat memulihkan status antrean: ' + error.message, 'error');
+    }
+  }
+
   function startSending() {
     if (!messageInput.value.trim()) return showStatus('Isi template pesan terlebih dahulu.', 'error');
     contacts = normalizeRows(parseCSV(contactData.value));
@@ -221,6 +242,18 @@ document.addEventListener('DOMContentLoaded', () => {
   chrome.runtime.onMessage.addListener(message => {
     if (message && message.type === 'WA_BLAST_STATUS') {
       showStatus(message.text, message.status || 'success');
+      if (message.paused) {
+        isSending = true;
+        pauseButton.disabled = false;
+        pauseButton.textContent = 'Lanjutkan';
+        stopButton.disabled = false;
+      }
+      if (message.resumed) {
+        isSending = true;
+        pauseButton.disabled = false;
+        pauseButton.textContent = 'Jeda';
+        stopButton.disabled = false;
+      }
       if (message.done || message.stopped) {
         isSending = false;
         startButton.disabled = false;
