@@ -30,7 +30,7 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           tools: false
-          - name: Install Android SDK packages
+      - name: Install Android SDK packages
         run: sdkmanager --install "platform-tools" "platforms;android-35"
       - name: Install Gradle
         shell: bash
