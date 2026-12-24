@@ -16,6 +16,12 @@ document.addEventListener('DOMContentLoaded', () => {
   const exportLogsButton = document.getElementById('exportLogs');
   const clearLogsButton = document.getElementById('clearLogs');
   const logSummary = document.getElementById('logSummary');
+
+  const scheduleAtInput = document.getElementById('scheduleAt');
+  const scheduleButton = document.getElementById('scheduleButton');
+  const cancelScheduleButton = document.getElementById('cancelScheduleButton');
+  const scheduleStatus = document.getElementById('scheduleStatus');
+
   let sendLogs = [];
 
   let contacts = [];
@@ -27,6 +33,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   loadLogs();
   restoreQueueState();
+  restoreScheduleState();
+  scheduleButton.addEventListener('click', createSchedule);
+  cancelScheduleButton.addEventListener('click', cancelSchedule);
   exportLogsButton.addEventListener('click', exportLogs);
   clearLogsButton.addEventListener('click', clearLogs);
   importButton.addEventListener('click', () => fileInput.click());
@@ -55,6 +64,78 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   startButton.addEventListener('click', startSending);
+
+
+  async function createSchedule() {
+    if (!messageInput.value.trim()) return showScheduleStatus('Isi template pesan terlebih dahulu.', 'error');
+    const scheduledContacts = normalizeRows(parseCSV(contactData.value));
+    if (!scheduledContacts.length) return showScheduleStatus('Import atau tempel data kontak terlebih dahulu.', 'error');
+    const minDelay = Number(minIntervalInput.value);
+    const maxDelay = Number(maxIntervalInput.value);
+    if (!Number.isInteger(minDelay) || !Number.isInteger(maxDelay) || minDelay < 5 || maxDelay > 60 || minDelay > maxDelay) {
+      return showScheduleStatus('Jeda harus 5 sampai 60 detik dan minimum tidak boleh melebihi maksimum.', 'error');
+    }
+    if (!scheduleAtInput.value) return showScheduleStatus('Pilih tanggal dan jam pengiriman.', 'error');
+    const scheduleAt = new Date(scheduleAtInput.value).getTime();
+    if (!Number.isFinite(scheduleAt) || scheduleAt < Date.now() + 60000) {
+      return showScheduleStatus('Pilih waktu minimal 1 menit dari sekarang.', 'error');
+    }
+    scheduleButton.disabled = true;
+    try {
+      const response = await sendBackgroundMessage({
+        type: 'WA_BLAST_SCHEDULE',
+        scheduleAt,
+        contacts: scheduledContacts,
+        message: messageInput.value,
+        minDelay,
+        maxDelay
+      });
+      if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Gagal menyimpan jadwal.');
+      showScheduleStatus('Jadwal tersimpan untuk ' + new Date(scheduleAt).toLocaleString() + '. Panel boleh ditutup; Chrome harus tetap berjalan.', 'success');
+      cancelScheduleButton.style.display = 'block';
+    } catch (error) {
+      showScheduleStatus('Gagal membuat jadwal: ' + error.message, 'error');
+    } finally {
+      scheduleButton.disabled = false;
+    }
+  }
+
+  async function cancelSchedule() {
+    cancelScheduleButton.disabled = true;
+    try {
+      const response = await sendBackgroundMessage({ type: 'WA_BLAST_CANCEL_SCHEDULE' });
+      if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Gagal membatalkan jadwal.');
+      showScheduleStatus('Jadwal pengiriman dibatalkan.', 'success');
+      cancelScheduleButton.style.display = 'none';
+    } catch (error) {
+      showScheduleStatus('Gagal membatalkan jadwal: ' + error.message, 'error');
+    } finally {
+      cancelScheduleButton.disabled = false;
+    }
+  }
+
+  async function restoreScheduleState() {
+    try {
+      const response = await sendBackgroundMessage({ type: 'WA_BLAST_GET_SCHEDULE' });
+      if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Status jadwal tidak tersedia.');
+      const schedule = response.schedule;
+      if (schedule && schedule.status === 'scheduled') {
+        scheduleAtInput.value = new Date(schedule.scheduleAt - new Date().getTimezoneOffset() * 60000).toISOString().slice(0,16);
+        showScheduleStatus('Menunggu jadwal: ' + new Date(schedule.scheduleAt).toLocaleString() + '. Chrome harus tetap berjalan.', 'success');
+        cancelScheduleButton.style.display = 'block';
+      } else if (schedule && schedule.status) {
+        showScheduleStatus('Status terakhir: ' + schedule.statusLabel + '.', 'success');
+        cancelScheduleButton.style.display = 'none';
+      }
+    } catch (error) {
+      showScheduleStatus('Tidak dapat memulihkan jadwal: ' + error.message, 'error');
+    }
+  }
+
+  function showScheduleStatus(message, type) {
+    scheduleStatus.textContent = message;
+    scheduleStatus.className = 'variables-info ' + (type || '');
+  }
 
   function parseCSV(text) {
     const firstLine = (text.split(/\r?\n/, 1)[0] || '');
@@ -234,6 +315,10 @@ document.addEventListener('DOMContentLoaded', () => {
   chrome.runtime.onMessage.addListener(message => {
     if (message && message.type === 'WA_BLAST_STATUS') {
       showStatus(message.text, message.status || 'success');
+      if (message.type === 'WA_BLAST_SCHEDULE_STATUS') {
+        showScheduleStatus(message.text, message.status || 'success');
+        if (message.done || message.cancelled) cancelScheduleButton.style.display = 'none';
+      }
       if (message.done || message.stopped) {
         isSending = false;
         startButton.disabled = false;
