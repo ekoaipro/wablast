@@ -5,7 +5,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const messageInput = document.getElementById('message');
   const minIntervalInput = document.getElementById('minInterval');
   const maxIntervalInput = document.getElementById('maxInterval');
-  const startButton = document.getElementById('startButton');\n  const pauseButton = document.getElementById('pauseButton');\n  const stopButton = document.getElementById('stopButton');
+  const startButton = document.getElementById('startButton');
+  const pauseButton = document.getElementById('pauseButton');
+  const stopButton = document.getElementById('stopButton');
   const statusDiv = document.getElementById('status');
   const logList = document.getElementById('logList');
   const exportLogsButton = document.getElementById('exportLogs');
@@ -46,10 +48,9 @@ document.addEventListener('DOMContentLoaded', () => {
     contacts = normalizeRows(parseCSV(contactData.value));
   });
 
-  startButton.addEventListener('click', () => {
-    if (isSending) stopSending();
-    else startSending();
-  });
+  startButton.addEventListener('click', startSending);
+  pauseButton.addEventListener('click', togglePause);
+  stopButton.addEventListener('click', stopSending);
 
   function parseCSV(text) {
     const firstLine = (text.split(/\r?\n/, 1)[0] || '');
@@ -170,18 +171,32 @@ document.addEventListener('DOMContentLoaded', () => {
     if (minDelay > maxDelay) return showStatus('Jeda minimum tidak boleh lebih besar dari jeda maksimum.', 'error');
     isSending = true;
     startButton.disabled = true;
-    startButton.textContent = 'Menyiapkan Pengiriman...';
+    startButton.textContent = 'Mengirim...';
+    pauseButton.disabled = false;
+    stopButton.disabled = false;
+    pauseButton.textContent = 'Jeda';
     chrome.runtime.sendMessage({ type: 'WA_BLAST_START', contacts, message: messageInput.value, minDelay, maxDelay })
       .then(() => {
-        startButton.disabled = false;
-        startButton.textContent = 'Hentikan Pengiriman';
+        startButton.disabled = true;
+        startButton.textContent = 'Mengirim...';
         showStatus('Antrean dimulai. Proses berjalan di latar belakang.', 'success');
       }).catch(error => {
         isSending = false;
         startButton.disabled = false;
         startButton.textContent = 'Mulai Mengirim';
+        pauseButton.disabled = true;
+        stopButton.disabled = true;
         showStatus('Tidak dapat memulai pengiriman: ' + error.message, 'error');
       });
+  }
+
+  function togglePause() {
+    if (!isSending) return;
+    const resume = pauseButton.textContent === 'Lanjutkan';
+    chrome.runtime.sendMessage({ type: resume ? 'WA_BLAST_RESUME' : 'WA_BLAST_PAUSE' }).then(() => {
+      pauseButton.textContent = resume ? 'Jeda' : 'Lanjutkan';
+      showStatus(resume ? 'Pengiriman dilanjutkan.' : 'Pengiriman dijeda setelah kontak yang sedang diproses selesai.', 'success');
+    }).catch(error => showStatus('Gagal mengubah status jeda: ' + error.message, 'error'));
   }
 
   function stopSending() {
@@ -189,6 +204,9 @@ document.addEventListener('DOMContentLoaded', () => {
     chrome.runtime.sendMessage({ type: 'WA_BLAST_STOP' }).catch(() => {});
     startButton.disabled = false;
     startButton.textContent = 'Mulai Mengirim';
+    pauseButton.disabled = true;
+    pauseButton.textContent = 'Jeda';
+    stopButton.disabled = true;
     showStatus('Permintaan menghentikan pengiriman dikirim.', 'success');
   }
 
@@ -199,6 +217,9 @@ document.addEventListener('DOMContentLoaded', () => {
         isSending = false;
         startButton.disabled = false;
         startButton.textContent = 'Mulai Mengirim';
+        pauseButton.disabled = true;
+        pauseButton.textContent = 'Jeda';
+        stopButton.disabled = true;
       }
     }
   });
