@@ -184,6 +184,14 @@ async function stopQueue() {
     state.running = false; state.paused = false; state.waiting = false; state.processing = false;
     await chrome.storage.local.set({ [STATE_KEY]: state });
   }
+  const scheduled = await getScheduledCampaign();
+  if (scheduled.schedule && scheduled.schedule.status === 'started') {
+    scheduled.schedule.status = 'stopped';
+    scheduled.schedule.statusLabel = 'Dihentikan';
+    scheduled.schedule.stoppedAt = Date.now();
+    await chrome.storage.local.set({ [SCHEDULE_KEY]: scheduled.schedule });
+    notifySchedule('Pengiriman terjadwal dihentikan.', 'success');
+  }
   notify('Pengiriman dihentikan.', 'success', { stopped: true });
   return { stopped: true };
 }
@@ -199,6 +207,14 @@ async function processNext() {
   if (state.index >= state.contacts.length) {
     state.running = false;
     await chrome.storage.local.set({ [STATE_KEY]: state });
+    const scheduled = await getScheduledCampaign();
+    if (scheduled.schedule && scheduled.schedule.status === 'started') {
+      scheduled.schedule.status = 'completed';
+      scheduled.schedule.statusLabel = 'Selesai';
+      scheduled.schedule.completedAt = Date.now();
+      await chrome.storage.local.set({ [SCHEDULE_KEY]: scheduled.schedule });
+      notifySchedule('Pengiriman terjadwal selesai.', 'success', { done: true });
+    }
     notify('Selesai memproses ' + state.contacts.length + ' kontak.', 'success', { done: true });
     return;
   }
