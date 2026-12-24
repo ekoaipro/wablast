@@ -5,13 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>WA BLAST</title>
   <style>
-    body { width: 360px; padding: 15px; font-family: Arial, sans-serif; color: #222; }
+    body { width: 360px; padding: 15px; font-family: Arial, sans-serif; color: #183326; background: #f6fff8; }
+    .brand { display:flex; align-items:center; gap:11px; padding:7px 2px 14px; border-bottom:1px solid #d8f1df; margin-bottom:15px; }
+    .brand img { width:48px; height:48px; filter: drop-shadow(0 3px 5px #b5e8c4); }
+    .brand h1 { margin:0; font-size:22px; font-weight:900; letter-spacing:-.8px; color:#087a3b; }
+    .brand h1 span { color:#20c653; }
+    .brand small { display:block; margin-top:3px; color:#668273; font-size:10px; letter-spacing:.5px; text-transform:uppercase; }
     .form-group { margin-bottom: 15px; }
     label { display: block; margin-bottom: 6px; font-weight: bold; }
     input, textarea { width: 100%; padding: 8px; margin-bottom: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; font: inherit; }
     textarea { resize: vertical; }
-    button { background: #25D366; color: white; padding: 10px 15px; border: 0; border-radius: 4px; cursor: pointer; width: 100%; font-weight: bold; }
-    button:hover { background: #128C7E; }
+    button { background: #12a84e; color: white; padding: 10px 15px; border: 0; border-radius: 4px; cursor: pointer; width: 100%; font-weight: bold; }
+    button:hover { background: #087a3b; }
     #status { margin-top: 10px; padding: 10px; border-radius: 4px; font-size: 12px; }
     .success { background: #d4edda; color: #155724; }
     .error { background: #f8d7da; color: #721c24; }
@@ -29,7 +34,7 @@
   </style>
 </head>
 <body>
-  <h2>WA BLAST</h2>
+  <header class="brand"><img src="assets/wa-blast-logo.svg" alt="WA BLAST logo"><div><h1>WA <span>BLAST</span></h1><small>WhatsApp Bulk Sender</small></div></header>
   <div class="form-group">
     <label>Database Kontak (CSV / Excel)</label>
     <input id="contactFile" type="file" accept=".csv,.xlsx" hidden>
