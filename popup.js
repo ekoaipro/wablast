@@ -30,7 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ? parseCSV(await file.text())
         : await parseXLSX(await file.arrayBuffer());
       contacts = normalizeRows(rows);
-      if (!contacts.length) throw new Error('Tidak ada kontak valid. Pastikan file memiliki kolom Nama dan Nomor Telepon.');
+      if (!contacts.length) throw new Error('Tidak ada kontak valid. Pastikan file memiliki kolom Nama dan WA.');
       contactData.value = contacts.map(c => [c.name, c.company_name, c.phone_number].join(',')).join('\n');
       showStatus(contacts.length + ' kontak berhasil diimpor.', 'success');
     } catch (error) {
@@ -144,16 +144,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const first = rows[0].map(clean);
     const find = names => first.findIndex(v => names.includes(v));
     let nameCol = find(['nama', 'name', 'fullname', 'namakontak']);
-    let companyCol = find(['perusahaan', 'company', 'namaperusahaan', 'companyname']);
-    let phoneCol = find(['nomor', 'telepon', 'phone', 'phonenumber', 'nomortelepon', 'nohp', 'whatsapp', 'whatsappnumber']);
+    const phoneCol = find(['wa', 'whatsapp', 'nomor', 'telepon', 'phone', 'phonenumber', 'nomortelepon', 'nohp', 'whatsappnumber']);
     let dataRows = rows;
     if (nameCol >= 0 || phoneCol >= 0) dataRows = rows.slice(1);
-    else { nameCol = 0; companyCol = 1; phoneCol = 2; }
-    if (phoneCol < 0) phoneCol = dataRows[0] && dataRows[0].length >= 3 ? 2 : 1;
+    else { nameCol = 0; phoneCol = 1; }
+    if (phoneCol < 0) phoneCol = 1;
     if (nameCol < 0) nameCol = phoneCol === 0 ? 1 : 0;
     return dataRows.map(row => ({
       name: String(row[nameCol] || '').trim(),
-      company_name: companyCol >= 0 ? String(row[companyCol] || '').trim() : '',
+      company_name: '',
       phone_number: String(row[phoneCol] || '').replace(/[^\d+]/g, '')
     })).filter(c => c.phone_number.replace(/\D/g, '').length >= 8);
   }
