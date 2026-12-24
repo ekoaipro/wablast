@@ -94,7 +94,7 @@ async function createScheduledCampaign(message) {
     }
   }
   const schedule = { status: 'scheduled', statusLabel: 'Menunggu', scheduleAt, contacts,
-    message: String(message.message || ''), imageDataUrl: String(message.imageDataUrl || ''), imageName: String(message.imageName || ''), minDelay, maxDelay, createdAt: Date.now() };
+    message: String(message.message || ''), minDelay, maxDelay, createdAt: Date.now() };
   await chrome.storage.local.set({ [SCHEDULE_KEY]: schedule });
   await chrome.alarms.create(SCHEDULE_ALARM, { when: scheduleAt });
   notifySchedule('Jadwal berhasil disimpan untuk ' + new Date(scheduleAt).toLocaleString() + '.', 'success');
@@ -173,7 +173,7 @@ async function startQueue(message) {
   }
   const state = {
     running: true, paused: false, waiting: false, processing: false, index: 0, contacts,
-    message: String(message.message || ''), imageDataUrl: String(message.imageDataUrl || ''), imageName: String(message.imageName || ''), minDelay, maxDelay, tabId: null
+    message: String(message.message || ''), minDelay, maxDelay, tabId: null
   };
   await chrome.storage.local.set({ [STATE_KEY]: state });
   notify('Antrean dimulai untuk ' + contacts.length + ' kontak.', 'success');
@@ -274,7 +274,7 @@ async function processNext() {
     state.processing = false;
     await chrome.storage.local.set({ [STATE_KEY]: state });
     const text = state.message.replaceAll('[Name]', contact.name || '').replaceAll('[Company]', contact.company_name || '');
-    const url = 'https://web.whatsapp.com/send?phone=' + encodeURIComponent(digits) + (state.imageDataUrl ? '' : '&text=' + encodeURIComponent(text));
+    const url = 'https://web.whatsapp.com/send?phone=' + encodeURIComponent(digits) + '&text=' + encodeURIComponent(text);
     await chrome.tabs.update(tab.id, { url, active: true });
     notify('Membuka chat ' + (contact.name || digits) + ' (' + (state.index + 1) + '/' + state.contacts.length + ').', 'success');
   } catch (error) {
@@ -297,8 +297,8 @@ async function attemptSend(tabId) {
   try {
     const results = await chrome.scripting.executeScript({
       target: { tabId },
-      args: [state.imageDataUrl || '', state.imageName || '', state.message.replaceAll('[Name]', contact.name || '').replaceAll('[Company]', contact.company_name || '')],
-      func: async (imageDataUrl, imageName, caption) => {
+      args: [state.message.replaceAll('[Name]', contact.name || '').replaceAll('[Company]', contact.company_name || '')],
+      func: async (caption) => {
         const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
         const visible = element => element && element.getBoundingClientRect().width > 0 && element.getBoundingClientRect().height > 0;
         const findSendButton = () => {
@@ -311,126 +311,7 @@ async function attemptSend(tabId) {
           }
           return button;
         };
-        if (imageDataUrl) {
-          try {
-            const response = await fetch(imageDataUrl);
-            if (!response.ok) throw new Error('Data foto tidak dapat dibaca.');
-            const blob = await response.blob();
-            const file = new File([blob], imageName || 'wa-blast-photo.jpg', { type: blob.type || 'image/jpeg' });
-            const transfer = new DataTransfer();
-            transfer.items.add(file);
 
-            const imageInput = () => Array.from(document.querySelectorAll('input[type="file"]'))
-              .find(el => !el.disabled && /image/i.test(el.accept || ''));
-            let input = imageInput();
-
-            // Pada WhatsApp Web, input foto kadang baru dibuat setelah menu Lampirkan dibuka.
-            if (!input) {
-              const attachSelectors = [
-                '[data-testid="attach-menu-plus"]',
-                '[data-testid="clip"]',
-                'button[aria-label*="Attach"]',
-                'button[aria-label*="Lampir"]',
-                '[title*="Attach"]',
-                '[title*="Lampir"]'
-              ];
-              const attach = attachSelectors.map(selector =>
-                Array.from(document.querySelectorAll(selector)).find(visible)
-              ).find(Boolean);
-              if (attach) {
-                (attach.closest('button,[role="button"]') || attach).click();
-                await wait(700);
-                const menuItems = Array.from(document.querySelectorAll('[role="menuitem"],[role="button"],button'))
-                  .filter(visible);
-                const photoOption = menuItems.find(el => /photos?\s*(and|&)\s*videos?|foto\s*(dan|&)\s*video/i.test(
-                  (el.innerText || el.textContent || '') + ' ' + (el.getAttribute('aria-label') || '')
-                ));
-                if (photoOption) photoOption.click();
-              }
-            }
-
-            const inputDeadline = Date.now() + 12000;
-            while (Date.now() < inputDeadline && !input) {
-              input = imageInput();
-              if (!input) await wait(250);
-            }
-            if (!input) return { ok: false, detail: 'Input khusus foto WhatsApp tidak ditemukan. Buka ulang chat dan coba lagi.' };
-
-            input.files = transfer.files;
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-            input.dispatchEvent(new Event('change', { bubbles: true }));
-
-            const mediaPreviewExists = () => {
-              const media = Array.from(document.querySelectorAll('img,video,canvas'))
-                .filter(visible);
-              return media.some(el => {
-                if (el.tagName === 'IMG') {
-                  const src = el.currentSrc || el.src || '';
-                  return el.naturalWidth > 0 && (src.startsWith('blob:') || src.startsWith('data:') || el.getBoundingClientRect().width > 180);
-                }
-                return el.tagName === 'VIDEO' || el.getBoundingClientRect().width > 180;
-              });
-            };
-            const findMediaSendButton = () => {
-              let button = findSendButton();
-              if (visible(button)) return button;
-              const candidates = Array.from(document.querySelectorAll('button,[role="button"]')).filter(visible);
-              return candidates.find(el => {
-                const rect = el.getBoundingClientRect();
-                const label = (el.getAttribute('aria-label') || '') + ' ' +
-                  (el.getAttribute('title') || '') + ' ' + (el.getAttribute('data-testid') || '');
-                return /send|kirim/i.test(label) ||
-                  (rect.left > window.innerWidth * 0.72 && rect.top > window.innerHeight * 0.72 &&
-                   !!el.querySelector('svg,[data-icon]'));
-              }) || null;
-            };
-
-            const previewDeadline = Date.now() + 30000;
-            let send = null;
-            while (Date.now() < previewDeadline) {
-              send = findMediaSendButton();
-              if (mediaPreviewExists() && visible(send)) break;
-              await wait(350);
-            }
-            if (!mediaPreviewExists() || !visible(send)) {
-              return { ok: false, detail: 'Foto sudah dipilih, tetapi editor foto atau tombol kirim WhatsApp belum terdeteksi. Foto tidak dikirim.' };
-            }
-
-            // Caption berada pada editor media, bukan kolom pesan chat di belakangnya.
-            const captionCandidates = Array.from(document.querySelectorAll('[contenteditable="true"],[role="textbox"],textarea'))
-              .filter(visible);
-            const captionBox = captionCandidates.slice(-1)[0] || null;
-            if (caption && captionBox) {
-              captionBox.focus();
-              if (captionBox.tagName === 'TEXTAREA') {
-                const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
-                if (setter) setter.call(captionBox, caption);
-                captionBox.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: caption }));
-              } else {
-                document.execCommand('insertText', false, caption);
-                captionBox.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: caption }));
-              }
-            }
-
-            await wait(700);
-            send = findMediaSendButton();
-            if (!visible(send) || send.disabled || send.getAttribute('aria-disabled') === 'true') {
-              return { ok: false, detail: 'Tombol kirim foto belum siap. Foto tidak dikirim.' };
-            }
-            send.click();
-
-            const sentDeadline = Date.now() + 15000;
-            while (Date.now() < sentDeadline) {
-              await wait(500);
-              if (!mediaPreviewExists()) {
-                return { ok: true, detail: 'Pratinjau foto sudah tertutup setelah tombol kirim ditekan.' };
-              }
-            }
-            return { ok: false, detail: 'Pratinjau foto masih terbuka setelah tombol kirim ditekan. Status pengiriman belum dapat dipastikan.' };
-          } catch (error) {
-            return { ok: false, detail: 'Gagal menyiapkan foto: ' + (error.message || String(error)) };
-          }
-        }
         const deadline = Date.now() + 60000;
         while (Date.now() < deadline) {
           const button = findSendButton();
