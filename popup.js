@@ -1,4 +1,4 @@
-document.addEventListener('DOMContentLoaded', () => {
+(() => {
   const versionLabel = document.getElementById('extensionVersion');
   if (versionLabel && chrome.runtime && chrome.runtime.getManifest) {
     versionLabel.textContent = `versi ${chrome.runtime.getManifest().version}`;
@@ -545,4 +545,4 @@ document.addEventListener('DOMContentLoaded', () => {
     statusDiv.textContent = message;
     statusDiv.className = type;
   }
-});
+})();
