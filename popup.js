@@ -421,9 +421,7 @@
         }
       });
       const sent = Boolean(result[0] && result[0].result);
-      const detail = sent
-        ? 'Pesan terkirim; kolom pesan sudah kosong setelah tombol kirim ditekan.'
-        : 'Tombol kirim tidak ditemukan.';
+      const detail = sent ? 'Pesan terkirim.' : 'Tombol kirim tidak ditemukan.';
       await addLog(contact, sent ? 'Terkirim' : 'Gagal', detail);
       showStatus(sent ? 'Pesan terkirim untuk ' + (contact.name || contact.phone_number) : 'Tombol kirim tidak ditemukan untuk ' + (contact.name || contact.phone_number), sent ? 'success' : 'error');
     } catch (error) {
@@ -506,9 +504,7 @@
       heading.textContent = (item.status === 'Terkirim' ? '✓ ' : '✕ ') + (item.name || item.phone) + ' — ' + item.status;
       const meta = document.createElement('small');
       meta.textContent = new Date(item.time).toLocaleString() + ' · ' + item.phone;
-      const detail = document.createElement('div');
-      detail.textContent = item.detail || '';
-      line.append(heading, meta, detail);
+      line.append(heading, meta);
       logList.appendChild(line);
     });
     if (!sendLogs.length) {
@@ -520,8 +516,8 @@
 
   function exportLogs() {
     if (!sendLogs.length) return showStatus('Belum ada log untuk diekspor.', 'error');
-    const columns = ['Waktu', 'Nama', 'Perusahaan', 'Nomor Telepon', 'Status', 'Keterangan'];
-    const rows = sendLogs.map(item => [item.time, item.name, item.company, item.phone, item.status, item.detail]);
+    const columns = ['Waktu', 'Nama', 'Perusahaan', 'Nomor Telepon', 'Status'];
+    const rows = sendLogs.map(item => [item.time, item.name, item.company, item.phone, item.status]);
     const csvCell = value => '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"';
     const csv = '\uFEFF' + [columns, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
