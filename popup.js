@@ -107,6 +107,7 @@ document.addEventListener('DOMContentLoaded', () => {
       await chrome.storage.local.set({ waBlastScheduledCampaign: schedule });
       try {
         await chrome.alarms.create('waBlastScheduledStart', { when: scheduleAt });
+        await chrome.alarms.create('waBlastScheduleWatchdog', { periodInMinutes: 1 });
       } catch (alarmError) {
         await chrome.storage.local.remove('waBlastScheduledCampaign');
         throw alarmError;
