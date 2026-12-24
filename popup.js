@@ -176,7 +176,8 @@ document.addEventListener('DOMContentLoaded', () => {
     stopButton.disabled = false;
     pauseButton.textContent = 'Jeda';
     chrome.runtime.sendMessage({ type: 'WA_BLAST_START', contacts, message: messageInput.value, minDelay, maxDelay })
-      .then(() => {
+      .then(response => {
+        if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Tidak ada konfirmasi dari background.');
         startButton.disabled = true;
         startButton.textContent = 'Mengirim...';
         showStatus('Antrean dimulai. Proses berjalan di latar belakang.', 'success');
@@ -193,21 +194,28 @@ document.addEventListener('DOMContentLoaded', () => {
   function togglePause() {
     if (!isSending) return;
     const resume = pauseButton.textContent === 'Lanjutkan';
-    chrome.runtime.sendMessage({ type: resume ? 'WA_BLAST_RESUME' : 'WA_BLAST_PAUSE' }).then(() => {
+    chrome.runtime.sendMessage({ type: resume ? 'WA_BLAST_RESUME' : 'WA_BLAST_PAUSE' }).then(response => {
+      if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Tidak ada konfirmasi dari background.');
       pauseButton.textContent = resume ? 'Jeda' : 'Lanjutkan';
       showStatus(resume ? 'Pengiriman dilanjutkan.' : 'Pengiriman dijeda setelah kontak yang sedang diproses selesai.', 'success');
     }).catch(error => showStatus('Gagal mengubah status jeda: ' + error.message, 'error'));
   }
 
   function stopSending() {
-    isSending = false;
-    chrome.runtime.sendMessage({ type: 'WA_BLAST_STOP' }).catch(() => {});
-    startButton.disabled = false;
-    startButton.textContent = 'Mulai Mengirim';
-    pauseButton.disabled = true;
-    pauseButton.textContent = 'Jeda';
     stopButton.disabled = true;
-    showStatus('Permintaan menghentikan pengiriman dikirim.', 'success');
+    chrome.runtime.sendMessage({ type: 'WA_BLAST_STOP' }).then(response => {
+      if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Tidak ada konfirmasi dari background.');
+      isSending = false;
+      startButton.disabled = false;
+      startButton.textContent = 'Mulai Mengirim';
+      pauseButton.disabled = true;
+      pauseButton.textContent = 'Jeda';
+      stopButton.disabled = true;
+      showStatus('Pengiriman berhasil dihentikan.', 'success');
+    }).catch(error => {
+      stopButton.disabled = false;
+      showStatus('Gagal menghentikan pengiriman: ' + error.message, 'error');
+    });
   }
 
   chrome.runtime.onMessage.addListener(message => {
