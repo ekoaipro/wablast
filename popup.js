@@ -313,12 +313,14 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   chrome.runtime.onMessage.addListener(message => {
-    if (message && message.type === 'WA_BLAST_STATUS') {
+    if (!message) return;
+    if (message.type === 'WA_BLAST_SCHEDULE_STATUS') {
+      showScheduleStatus(message.text, message.status || 'success');
+      if (message.done || message.cancelled || message.started) cancelScheduleButton.style.display = 'none';
+      return;
+    }
+    if (message.type === 'WA_BLAST_STATUS') {
       showStatus(message.text, message.status || 'success');
-      if (message.type === 'WA_BLAST_SCHEDULE_STATUS') {
-        showScheduleStatus(message.text, message.status || 'success');
-        if (message.done || message.cancelled) cancelScheduleButton.style.display = 'none';
-      }
       if (message.done || message.stopped) {
         isSending = false;
         startButton.disabled = false;
