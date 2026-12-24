@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "WA BLAST",
   "short_name": "WA BLAST",
-  "version": "1.5.4",
+  "version": "1.5.5",
   "description": "WA BLAST - WhatsApp bulk messaging with offline license activation",
   "permissions": [
     "activeTab",
