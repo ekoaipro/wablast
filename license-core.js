@@ -91,8 +91,20 @@
     }
   }
 
+  function decodeLicenseCode(code) {
+    const match = String(code || '').trim().match(/^EKO1\.([A-Za-z0-9_-]+)$/);
+    if (!match) return null;
+    try { return new TextDecoder().decode(decodeBase64Url(match[1])); }
+    catch (_) { return null; }
+  }
+
   async function verifyKey(value, expectedDeviceId) {
     const input = String(value || '').trim();
+    if (input.startsWith('EKO1.')) {
+      const json = decodeLicenseCode(input);
+      if (!json) return { valid: false, reason: 'Kode lisensi tidak valid atau rusak.' };
+      return verifyEkoLicense(json, expectedDeviceId);
+    }
     if (input.startsWith('{')) return verifyEkoLicense(input, expectedDeviceId);
     return verifyLegacyKey(input, expectedDeviceId);
   }
