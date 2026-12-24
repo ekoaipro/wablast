@@ -1,0 +1,148 @@
+const STATE_KEY = 'waBlastQueueState';
+const LOG_KEY = 'waBlastLogs';
+const ALARM_NAME = 'waBlastNext';
+
+chrome.runtime.onMessage.addListener((message) => {
+  if (!message || !message.type) return;
+  if (message.type === 'WA_BLAST_START') startQueue(message);
+  if (message.type === 'WA_BLAST_STOP') stopQueue();
+});
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  if (changeInfo.status === 'complete') attemptSend(tabId);
+});
+
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === ALARM_NAME) processNext();
+});
+
+async function startQueue(message) {
+  const contacts = Array.isArray(message.contacts) ? message.contacts : [];
+  if (!contacts.length) return;
+  const state = {
+    running: true, waiting: false, processing: false, index: 0, contacts,
+    message: String(message.message || ''), minDelay: Number(message.minDelay),
+    maxDelay: Number(message.maxDelay), tabId: null
+  };
+  await chrome.storage.local.set({ [STATE_KEY]: state });
+  notify('Antrean dimulai untuk ' + contacts.length + ' kontak.', 'success');
+  await processNext();
+}
+
+async function stopQueue() {
+  await chrome.alarms.clear(ALARM_NAME);
+  const state = await getState();
+  if (state) {
+    state.running = false; state.waiting = false; state.processing = false;
+    await chrome.storage.local.set({ [STATE_KEY]: state });
+  }
+  notify('Pengiriman dihentikan.', 'success', { stopped: true });
+}
+
+async function getState() {
+  const data = await chrome.storage.local.get({ [STATE_KEY]: null });
+  return data[STATE_KEY];
+}
+
+async function processNext() {
+  const state = await getState();
+  if (!state || !state.running || state.waiting) return;
+  if (state.index >= state.contacts.length) {
+    state.running = false;
+    await chrome.storage.local.set({ [STATE_KEY]: state });
+    notify('Selesai memproses ' + state.contacts.length + ' kontak.', 'success', { done: true });
+    return;
+  }
+  const contact = state.contacts[state.index];
+  const digits = String(contact.phone_number || '').replace(/\D/g, '');
+  if (digits.length < 10) {
+    await recordLog(contact, 'Gagal', 'Nomor telepon tidak valid.');
+    state.index++;
+    await chrome.storage.local.set({ [STATE_KEY]: state });
+    return processNext();
+  }
+  try {
+    let tabs = await chrome.tabs.query({ url: 'https://web.whatsapp.com/*' });
+    let tab = tabs[0];
+    if (!tab) tab = await chrome.tabs.create({ url: 'https://web.whatsapp.com', active: true });
+    state.tabId = tab.id;
+    state.waiting = true;
+    state.processing = false;
+    await chrome.storage.local.set({ [STATE_KEY]: state });
+    const text = state.message.replaceAll('[Name]', contact.name || '').replaceAll('[Company]', contact.company_name || '');
+    const url = 'https://web.whatsapp.com/send?phone=' + encodeURIComponent(digits) + '&text=' + encodeURIComponent(text);
+    await chrome.tabs.update(tab.id, { url, active: true });
+    notify('Membuka chat ' + (contact.name || digits) + ' (' + (state.index + 1) + '/' + state.contacts.length + ').', 'success');
+  } catch (error) {
+    await recordLog(contact, 'Gagal', 'Gagal membuka WhatsApp Web: ' + error.message);
+    state.waiting = false; state.index++;
+    await chrome.storage.local.set({ [STATE_KEY]: state });
+    scheduleNext(state);
+  }
+}
+
+async function attemptSend(tabId) {
+  const state = await getState();
+  if (!state || !state.running || !state.waiting || state.tabId !== tabId || state.processing) return;
+  state.processing = true;
+  await chrome.storage.local.set({ [STATE_KEY]: state });
+  const contact = state.contacts[state.index];
+  try {
+    const results = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: async () => {
+        const deadline = Date.now() + 60000;
+        while (Date.now() < deadline) {
+          const composer = document.querySelector('[contenteditable="true"][data-tab], [contenteditable="true"][role="textbox"]');
+          const selectors = ['button[data-testid="compose-btn-send"]','button[aria-label="Send"]','button[aria-label="Kirim"]','button[aria-label*="Send"]','button[aria-label*="Kirim"]'];
+          let button = selectors.map(selector => document.querySelector(selector)).find(Boolean);
+          if (!button) {
+            const icon = document.querySelector('[data-icon="send"]');
+            button = icon && icon.closest('button');
+          }
+          if (composer && button && !button.disabled && button.getAttribute('aria-disabled') !== 'true') {
+            button.click();
+            return { ok: true, detail: 'Tombol kirim WhatsApp diklik.' };
+          }
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+        return { ok: false, detail: 'Kolom pesan atau tombol Kirim tidak ditemukan setelah menunggu 60 detik.' };
+      }
+    });
+    const result = results && results[0] && results[0].result;
+    await finishContact(state, contact, result && result.ok ? 'Diproses' : 'Gagal',
+      result && result.detail ? result.detail : 'WhatsApp Web tidak mengembalikan hasil pengiriman.');
+  } catch (error) {
+    await finishContact(state, contact, 'Gagal', 'Gagal menjalankan proses pada WhatsApp Web: ' + error.message);
+  }
+}
+
+async function finishContact(state, contact, status, detail) {
+  await recordLog(contact, status, detail);
+  state.waiting = false; state.processing = false; state.index++;
+  await chrome.storage.local.set({ [STATE_KEY]: state });
+  notify((status === 'Diproses' ? 'Pesan diproses: ' : 'Gagal: ') + (contact.name || contact.phone_number) + '. ' + detail, status === 'Diproses' ? 'success' : 'error');
+  scheduleNext(state);
+}
+
+function scheduleNext(state) {
+  if (!state.running) return;
+  if (state.index >= state.contacts.length) return processNext();
+  const min = Math.max(1, Number(state.minDelay) || 1);
+  const max = Math.max(min, Number(state.maxDelay) || min);
+  const delaySeconds = Math.floor(Math.random() * (max - min + 1)) + min;
+  notify('Menunggu ' + delaySeconds + ' detik sebelum kontak berikutnya.', 'success');
+  chrome.alarms.create(ALARM_NAME, { when: Date.now() + delaySeconds * 1000 });
+}
+
+async function recordLog(contact, status, detail) {
+  const data = await chrome.storage.local.get({ [LOG_KEY]: [] });
+  const logs = Array.isArray(data[LOG_KEY]) ? data[LOG_KEY] : [];
+  logs.unshift({ time: new Date().toISOString(), name: contact.name || '', company: contact.company_name || '',
+    phone: contact.phone_number || '', status, detail });
+  await chrome.storage.local.set({ [LOG_KEY]: logs.slice(0, 5000) });
+}
+
+function notify(text, status, extra = {}) {
+  chrome.runtime.sendMessage({ type: 'WA_BLAST_STATUS', text, status, ...extra }).catch(() => {});
+}
