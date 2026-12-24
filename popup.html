@@ -17,6 +17,15 @@
     .error { background: #f8d7da; color: #721c24; }
     .variables-info { font-size: 12px; color: #666; margin: 5px 0; }
     .import-button { background: #16875b; margin-bottom: 8px; }
+    .log-panel { border-top: 1px solid #ddd; margin-top: 16px; padding-top: 12px; }
+    .log-actions { display: flex; gap: 8px; }
+    .log-actions button { flex: 1; font-size: 12px; padding: 8px 5px; }
+    #exportLogs { background: #1769aa; }
+    #clearLogs { background: #777; }
+    #logSummary { font-size: 12px; color: #555; margin: 8px 0; }
+    #logList { max-height: 180px; overflow-y: auto; font-size: 12px; }
+    .log-entry { border-bottom: 1px solid #eee; padding: 7px 0; overflow-wrap: anywhere; }
+    .log-entry small { display: block; color: #666; margin: 3px 0; }
   </style>
 </head>
 <body>
@@ -40,6 +49,15 @@
     <input type="number" id="interval" min="1" value="5">
   </div>
   <button id="startButton" type="button">Mulai Mengirim</button>
+  <section class="log-panel">
+    <h3>Log Aktivitas</h3>
+    <div class="log-actions">
+      <button id="exportLogs" type="button">Export Laporan CSV</button>
+      <button id="clearLogs" type="button">Hapus Log</button>
+    </div>
+    <div id="logSummary">Total: 0 | Diproses: 0 | Gagal: 0</div>
+    <div id="logList" aria-live="polite"></div>
+  </section>
   <div id="status" role="status" aria-live="polite"></div>
   <script src="popup.js"></script>
 </body>
