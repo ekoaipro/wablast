@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private lateinit var message: EditText
     private lateinit var delay: EditText
     private lateinit var progress: TextView
+    private lateinit var deviceIdText: TextView
     private lateinit var startButton: Button
     private lateinit var pauseButton: Button
     private lateinit var resumeButton: Button
@@ -48,7 +49,10 @@ class MainActivity : Activity() {
             textSize = 14f
         })
         content.addView(button("Import CSV (Nama,WA)") { chooseFile(REQUEST_CSV, "text/*") })
+        content.addView(button("Tampilkan ID perangkat untuk lisensi") { showDeviceId() })
         content.addView(button("Aktifkan lisensi") { chooseFile(REQUEST_LICENSE, "application/json") })
+        deviceIdText = TextView(this).apply { textSize = 12f; setPadding(0, 4, 0, 4) }
+        content.addView(deviceIdText)
         status = TextView(this).apply { textSize = 14f; setPadding(0, 12, 0, 12) }
         content.addView(status)
         message = EditText(this).apply { hint = "Isi pesan. Gunakan {nama}"; minLines = 3; setText("Halo {nama},") }
@@ -57,12 +61,17 @@ class MainActivity : Activity() {
         content.addView(delay)
         progress = TextView(this).apply { setPadding(0, 12, 0, 12); textSize = 15f }
         content.addView(progress)
-        startButton = button("Mulai kampanye") { startCampaign() }.also(content::addView)
-        nextButton = button("Buka WhatsApp untuk kontak ini") { openCurrentContact() }.also(content::addView)
+        startButton = button("Mulai kampanye") { startCampaign() }
+        content.addView(startButton)
+        nextButton = button("Buka WhatsApp untuk kontak ini") { openCurrentContact() }
+        content.addView(nextButton)
         content.addView(button("Tandai terkirim & lanjut") { markSent() })
-        pauseButton = button("Jeda") { pauseCampaign() }.also(content::addView)
-        resumeButton = button("Lanjutkan") { resumeCampaign() }.also(content::addView)
-        stopButton = button("Stop") { stopCampaign() }.also(content::addView)
+        pauseButton = button("Jeda") { pauseCampaign() }
+        content.addView(pauseButton)
+        resumeButton = button("Lanjutkan") { resumeCampaign() }
+        content.addView(resumeButton)
+        stopButton = button("Stop") { stopCampaign() }
+        content.addView(stopButton)
         setContentView(root)
         updateUi()
     }
@@ -70,6 +79,11 @@ class MainActivity : Activity() {
     private fun button(label: String, action: () -> Unit) = Button(this).apply {
         text = label
         setOnClickListener { action() }
+    }
+
+    private fun showDeviceId() {
+        val id = android.provider.Settings.Secure.getString(contentResolver, android.provider.Settings.Secure.ANDROID_ID).orEmpty()
+        deviceIdText.text = "ID perangkat: $id\\nKirim ID ini kepada admin lisensi untuk penerbitan lisensi."
     }
 
     private fun chooseFile(request: Int, mime: String) {
