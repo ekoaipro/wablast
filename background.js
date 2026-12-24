@@ -1,3 +1,8 @@
+// Buka WA BLAST sebagai panel kanan saat ikon extension diklik.
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(error => {
+  console.error('Gagal mengatur Side Panel WA BLAST:', error);
+});
+
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local' || !changes[STATE_KEY]) return;
   const oldState = changes[STATE_KEY].oldValue;
