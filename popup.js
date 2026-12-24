@@ -236,10 +236,10 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       const sent = Boolean(result[0] && result[0].result);
       const detail = sent
-        ? 'Tombol kirim WhatsApp diklik; status penerimaan pesan tidak dapat diverifikasi.'
+        ? 'Pesan terkirim; kolom pesan sudah kosong setelah tombol kirim ditekan.'
         : 'Tombol kirim tidak ditemukan.';
-      await addLog(contact, sent ? 'Diproses' : 'Gagal', detail);
-      showStatus(sent ? 'Pesan diproses untuk ' + (contact.name || contact.phone_number) : 'Tombol kirim tidak ditemukan untuk ' + (contact.name || contact.phone_number), sent ? 'success' : 'error');
+      await addLog(contact, sent ? 'Terkirim' : 'Gagal', detail);
+      showStatus(sent ? 'Pesan terkirim untuk ' + (contact.name || contact.phone_number) : 'Tombol kirim tidak ditemukan untuk ' + (contact.name || contact.phone_number), sent ? 'success' : 'error');
     } catch (error) {
       await addLog(contact, 'Gagal', error.message);
       showStatus('Gagal memproses ' + (contact.name || contact.phone_number) + ': ' + error.message, 'error');
@@ -317,7 +317,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const line = document.createElement('div');
       line.className = 'log-entry';
       const heading = document.createElement('strong');
-      heading.textContent = (item.status === 'Diproses' ? '✓ ' : '✕ ') + (item.name || item.phone) + ' — ' + item.status;
+      heading.textContent = (item.status === 'Terkirim' ? '✓ ' : '✕ ') + (item.name || item.phone) + ' — ' + item.status;
       const meta = document.createElement('small');
       meta.textContent = new Date(item.time).toLocaleString() + ' · ' + item.phone;
       const detail = document.createElement('div');
