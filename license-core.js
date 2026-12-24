@@ -28,7 +28,7 @@
   }
 
   async function getEkoPublicKey() {
-    const response = await fetch(chrome.runtime.getURL('license-public-key.pem'));
+    const response = await fetch(chrome.runtime.getURL('license-public-key.txt'));
     if (!response.ok) throw new Error('File public key lisensi tidak dapat dibaca.');
     const pem = (await response.text()).trim();
     if (!pem.startsWith('-----BEGIN PUBLIC KEY-----') || !pem.includes('-----END PUBLIC KEY-----')) {
