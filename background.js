@@ -21,6 +21,8 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 const STATE_KEY = 'waBlastQueueState';
 const LOG_KEY = 'waBlastLogs';
 const ALARM_NAME = 'waBlastNext';
+const SCHEDULE_KEY = 'waBlastScheduledCampaign';
+const SCHEDULE_ALARM = 'waBlastScheduledStart';
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || !message.type) return;
@@ -29,7 +31,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     WA_BLAST_STOP: () => stopQueue(),
     WA_BLAST_PAUSE: () => pauseQueue(),
     WA_BLAST_RESUME: () => resumeQueue(),
-    WA_BLAST_GET_STATE: () => getQueueSnapshot()
+    WA_BLAST_GET_STATE: () => getQueueSnapshot(),
+    WA_BLAST_SCHEDULE: () => createScheduledCampaign(message),
+    WA_BLAST_CANCEL_SCHEDULE: () => cancelScheduledCampaign(),
+    WA_BLAST_GET_SCHEDULE: () => getScheduledCampaign()
   };
   const action = actions[message.type];
   if (!action) return;
