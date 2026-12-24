@@ -82,15 +82,35 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     scheduleButton.disabled = true;
     try {
-      const response = await sendBackgroundMessage({
-        type: 'WA_BLAST_SCHEDULE',
+      // Simpan jadwal langsung dari panel. Ini menghindari kegagalan message port
+      // ketika service worker baru dibangunkan oleh Chrome.
+      const stored = await chrome.storage.local.get({
+        waBlastQueueState: null,
+        waBlastScheduledCampaign: null
+      });
+      if (stored.waBlastQueueState && stored.waBlastQueueState.running) {
+        throw new Error('Masih ada pengiriman aktif. Selesaikan atau hentikan dahulu.');
+      }
+      if (stored.waBlastScheduledCampaign && stored.waBlastScheduledCampaign.status === 'scheduled') {
+        throw new Error('Masih ada jadwal aktif. Batalkan jadwal lama terlebih dahulu.');
+      }
+      const schedule = {
+        status: 'scheduled',
+        statusLabel: 'Menunggu',
         scheduleAt,
         contacts: scheduledContacts,
         message: messageInput.value,
         minDelay,
-        maxDelay
-      });
-      if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Gagal menyimpan jadwal.');
+        maxDelay,
+        createdAt: Date.now()
+      };
+      await chrome.storage.local.set({ waBlastScheduledCampaign: schedule });
+      try {
+        await chrome.alarms.create('waBlastScheduledStart', { when: scheduleAt });
+      } catch (alarmError) {
+        await chrome.storage.local.remove('waBlastScheduledCampaign');
+        throw alarmError;
+      }
       showScheduleStatus('Jadwal tersimpan untuk ' + new Date(scheduleAt).toLocaleString() + '. Panel boleh ditutup; Chrome harus tetap berjalan.', 'success');
       cancelScheduleButton.style.display = 'block';
     } catch (error) {
@@ -103,8 +123,16 @@ document.addEventListener('DOMContentLoaded', () => {
   async function cancelSchedule() {
     cancelScheduleButton.disabled = true;
     try {
-      const response = await sendBackgroundMessage({ type: 'WA_BLAST_CANCEL_SCHEDULE' });
-      if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Gagal membatalkan jadwal.');
+      const stored = await chrome.storage.local.get('waBlastScheduledCampaign');
+      const schedule = stored.waBlastScheduledCampaign;
+      if (!schedule || schedule.status !== 'scheduled') {
+        throw new Error('Tidak ada jadwal yang menunggu.');
+      }
+      await chrome.alarms.clear('waBlastScheduledStart');
+      schedule.status = 'cancelled';
+      schedule.statusLabel = 'Dibatalkan';
+      schedule.cancelledAt = Date.now();
+      await chrome.storage.local.set({ waBlastScheduledCampaign: schedule });
       showScheduleStatus('Jadwal pengiriman dibatalkan.', 'success');
       cancelScheduleButton.style.display = 'none';
     } catch (error) {
