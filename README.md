@@ -1,41 +1,26 @@
 # WA BLAST — Chrome Extension
 
-WA BLAST is a Manifest V3 Chrome extension for WhatsApp contact management and messaging. It opens directly to the main interface; no login, registration, PHP server, or MySQL database is required.
-
-## Import contacts
-
-- Import a **CSV** file or an **Excel .xlsx** file using the Import button.
-- Or paste CSV data directly into the contact box.
-- Recommended columns: `Nama`, `Perusahaan` (optional), and `Nomor Telepon`.
-- Header names in English are also recognized: `Name`, `Company`, `Phone`, `Phone Number`, `WhatsApp`.
-- If there is no header row, use this order: Name, Company, Phone.
-- Use international phone format, for example `6281234567890`.
-- Legacy Excel `.xls` is not supported; open it in Excel and save as `.xlsx` or `.csv`.
-
-## Install in Chrome
-
+## Install
 1. Open `chrome://extensions`.
 2. Enable **Developer mode**.
-3. Select **Load unpacked**.
-4. Choose the folder containing `manifest.json`.
+3. Select **Load unpacked** and choose the folder containing `manifest.json`.
 
-## Features
+## Offline lifetime license — v1.5.1
+- License issuance is handled by **Eko License Manager** (offline).
+- In Eko License Manager, create a product with code exactly `WABLAST-CRX`, then issue a Lifetime license using the Device ID shown by WA BLAST.
+- Export the Eko License Manager public key as PEM. Copy it to `license-public-key.pem` in the WA BLAST source before building/distributing the extension.
+- Never copy the private signing key into this repository or the customer extension.
+- Customer activation supports pasting the exported license JSON or loading the `.json` file. Signature verification uses Ed25519 locally and requires no internet connection.
+- A license is valid only for product code `WABLAST-CRX`, type `lifetime`, and the matching Device ID.
 
-- Local CSV and Excel contact import; files are processed in the browser.
-- Paste/edit contact rows directly.
-- Personalize templates with `[Name]` and `[Company]`.
-- Configure a sending interval and stop the process.
-- No server endpoint or database credentials.
+### Important device-binding note
+The Device ID is a random persistent identifier stored in Chrome extension storage, not a hardware serial number. It normally remains stable for the same Chrome profile. Clearing extension data or using a new Chrome profile creates a new Device ID; moving to another computer requires the seller to issue a new license.
 
-Use WhatsApp responsibly, contact only people who have given appropriate permission, and comply with applicable laws and WhatsApp's terms. Sending automation may be limited by WhatsApp and selectors may change when WhatsApp Web updates.
+## Build / release checklist
+1. Export the public key from the seller's Eko License Manager.
+2. Replace the placeholder contents of `license-public-key.pem` with that public PEM.
+3. Confirm the product code in Eko License Manager is `WABLAST-CRX`.
+4. Test a valid license, wrong-device license, wrong-product license, and modified signature.
+5. Increment `manifest.json` version for every subsequent code change.
 
-
-## Offline lifetime license (v1.5.0)
-
-- First launch creates a persistent Device ID in Chrome extension storage.
-- Send the Device ID to the seller to receive a signed lifetime License Key.
-- Activate by pasting the key in the activation panel; verification uses Ed25519 locally and does not require internet access.
-- Each key is bound to one Device ID. A replacement key must be issued by the seller when moving to a new computer/profile.
-- The signing private key must remain in the seller's offline license generator and must never be committed to this repository. The extension contains only the public verification key.
-
-Note: the Device ID is a persistent installation/profile identifier stored by Chrome, not a hardware serial number. Clearing extension data or creating a new Chrome profile creates a new Device ID.
+Use WhatsApp responsibly and contact only recipients who have given appropriate permission.
