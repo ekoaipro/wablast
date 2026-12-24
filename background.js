@@ -360,42 +360,46 @@ async function attemptSend(tabId) {
             input.dispatchEvent(new Event('input', { bubbles: true }));
             input.dispatchEvent(new Event('change', { bubbles: true }));
 
-            const mediaDialog = () => {
-              const dialogs = Array.from(document.querySelectorAll('[role="dialog"],[aria-modal="true"],[data-testid*="media"],[data-testid*="preview"]'))
+            const mediaPreviewExists = () => {
+              const media = Array.from(document.querySelectorAll('img,video,canvas'))
                 .filter(visible);
-              return dialogs.find(dialog =>
-                dialog.querySelector('img,video,canvas') &&
-                Array.from(dialog.querySelectorAll('button,[role="button"],[data-testid]')).some(visible)
-              ) || null;
+              return media.some(el => {
+                if (el.tagName === 'IMG') {
+                  const src = el.currentSrc || el.src || '';
+                  return el.naturalWidth > 0 && (src.startsWith('blob:') || src.startsWith('data:') || el.getBoundingClientRect().width > 180);
+                }
+                return el.tagName === 'VIDEO' || el.getBoundingClientRect().width > 180;
+              });
             };
-            const mediaSendButton = dialog => {
-              if (!dialog) return null;
-              const candidates = Array.from(dialog.querySelectorAll(
-                '[data-testid="send"],[data-testid="compose-btn-send"],button,[role="button"]'
-              )).filter(visible);
+            const findMediaSendButton = () => {
+              let button = findSendButton();
+              if (visible(button)) return button;
+              const candidates = Array.from(document.querySelectorAll('button,[role="button"]')).filter(visible);
               return candidates.find(el => {
+                const rect = el.getBoundingClientRect();
                 const label = (el.getAttribute('aria-label') || '') + ' ' +
-                  (el.getAttribute('title') || '') + ' ' + (el.getAttribute('data-testid') || '') + ' ' +
-                  (el.innerText || el.textContent || '');
-                return /send|kirim/i.test(label);
+                  (el.getAttribute('title') || '') + ' ' + (el.getAttribute('data-testid') || '');
+                return /send|kirim/i.test(label) ||
+                  (rect.left > window.innerWidth * 0.72 && rect.top > window.innerHeight * 0.72 &&
+                   !!el.querySelector('svg,[data-icon]'));
               }) || null;
             };
 
-            const previewDeadline = Date.now() + 25000;
-            let dialog = null;
+            const previewDeadline = Date.now() + 30000;
             let send = null;
             while (Date.now() < previewDeadline) {
-              dialog = mediaDialog();
-              send = mediaSendButton(dialog);
-              if (dialog && send) break;
+              send = findMediaSendButton();
+              if (mediaPreviewExists() && visible(send)) break;
               await wait(350);
             }
-            if (!dialog || !send) {
-              return { ok: false, detail: 'WhatsApp belum menampilkan editor/pratinjau foto. Foto tidak dikirim; periksa menu Lampirkan dan coba lagi.' };
+            if (!mediaPreviewExists() || !visible(send)) {
+              return { ok: false, detail: 'Foto sudah dipilih, tetapi editor foto atau tombol kirim WhatsApp belum terdeteksi. Foto tidak dikirim.' };
             }
 
-            const captionBox = Array.from(dialog.querySelectorAll('[contenteditable="true"],[role="textbox"],textarea'))
-              .filter(visible).slice(-1)[0];
+            // Caption berada pada editor media, bukan kolom pesan chat di belakangnya.
+            const captionCandidates = Array.from(document.querySelectorAll('[contenteditable="true"],[role="textbox"],textarea'))
+              .filter(visible);
+            const captionBox = captionCandidates.slice(-1)[0] || null;
             if (caption && captionBox) {
               captionBox.focus();
               if (captionBox.tagName === 'TEXTAREA') {
@@ -408,22 +412,21 @@ async function attemptSend(tabId) {
               }
             }
 
-            await wait(600);
-            dialog = mediaDialog();
-            send = mediaSendButton(dialog);
-            if (!send || send.disabled || send.getAttribute('aria-disabled') === 'true') {
-              return { ok: false, detail: 'Tombol kirim pada editor foto belum siap.' };
+            await wait(700);
+            send = findMediaSendButton();
+            if (!visible(send) || send.disabled || send.getAttribute('aria-disabled') === 'true') {
+              return { ok: false, detail: 'Tombol kirim foto belum siap. Foto tidak dikirim.' };
             }
             send.click();
 
-            const sentDeadline = Date.now() + 12000;
+            const sentDeadline = Date.now() + 15000;
             while (Date.now() < sentDeadline) {
               await wait(500);
-              if (!mediaDialog()) {
-                return { ok: true, detail: 'Editor foto tertutup setelah tombol kirim ditekan.' };
+              if (!mediaPreviewExists()) {
+                return { ok: true, detail: 'Pratinjau foto sudah tertutup setelah tombol kirim ditekan.' };
               }
             }
-            return { ok: false, detail: 'Editor foto masih terbuka setelah tombol kirim ditekan. Status kirim belum dapat dipastikan.' };
+            return { ok: false, detail: 'Pratinjau foto masih terbuka setelah tombol kirim ditekan. Status pengiriman belum dapat dipastikan.' };
           } catch (error) {
             return { ok: false, detail: 'Gagal menyiapkan foto: ' + (error.message || String(error)) };
           }
