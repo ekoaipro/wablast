@@ -1,106 +1,42 @@
+# WA BLAST — Chrome Extension
 
-# WhatsBulk CRM – Chrome Extension
+WA BLAST is a Manifest V3 Chrome extension for WhatsApp CRM and customer messaging. The extension opens directly to its main popup; no login, registration, or logout is required. The existing PHP/MySQL contact API remains available for fetching CRM contacts.
 
-**WhatsBulk CRM** is a free, lightweight Chrome Extension that acts as a tiny CRM for sending personalized WhatsApp messages to your customers. Use it to send bulk or individual messages, birthday and anniversary wishes, and sales or discount offers — all directly from your browser!
+## Build CRX and ZIP
 
-This Chrome extension allows you to send WhatsApp messages to multiple phone numbers with customizable intervals through WhatsApp Web.
----
+GitHub Actions packages the extension whenever code is pushed to `main` or a version tag is created. You can also run it manually from **Actions → Build WA BLAST CRX → Run workflow**.
 
-<img src="Whatsapp-CRM.png">
+The workflow publishes:
+- `WA-BLAST.crx` — Chrome extension package.
+- `WA-BLAST.zip` — unpacked extension files for Chrome Developer Mode.
+- `wa-blast.pem` — signing key; keep it private and back it up securely.
 
-## ✨ Features
+For repeatable releases, configure the repository secret `CRX_PRIVATE_KEY_BASE64` with the Base64 encoding of the same private PEM key. Without it, each build creates a new key and extension ID.
 
-- 📤 Send WhatsApp Messages to single or multiple contacts
-- 🎂 Auto-send Birthday & Anniversary Wishes
-- 🛍️ Send Sales & Discount Offers to customers
-- 📇 Built-in Tiny CRM for contact management
-- 🌐 Works Offline (local system) or Online (MySQL database)
-- 🆓 Completely Free – No ads, no limits!
+## Install in Chrome
 
----
+1. Download and extract `WA-BLAST.zip` from the workflow artifact.
+2. Open `chrome://extensions`.
+3. Enable **Developer mode**.
+4. Select **Load unpacked** and choose the extracted extension folder.
 
-## 🔧 Installation
+A locally packed CRX is suitable for controlled distribution/testing. Normal Chrome installations generally require extensions to be installed through the Chrome Web Store or managed enterprise policy.
 
-1. Clone or download this repository:
-   ```bash
-   git clone https://github.com/your-username/whatsbulk-crm-extension.git
+## Backend configuration
 
-1. Download or clone this repository
-2. Open Chrome and go to `chrome://extensions/`
-3. Enable "Developer mode" in the top right corner
-4. Click "Load unpacked" and select the extension directory
+The **Fetch Contacts from Database** feature currently calls `http://localhost/3.0/api.php`. The PHP/MySQL backend must therefore be running at that address on the same computer. Before distributing WA BLAST to other users, deploy the backend over HTTPS and update the endpoint and manifest host permissions.
 
-## Usage
-
-1. Click on the extension icon in your Chrome toolbar
-2. Enter phone numbers (one per line) with country code (e.g., 911234567890)
-3. Enter your message
-4. Set the interval between messages (in seconds)
-5. Click "Start Sending"
-6. Make sure you're logged into WhatsApp Web in your browser
-
-
-## Important Notes
-
-- Phone numbers must include the country code
-- You must be logged into WhatsApp Web in your browser
-- The extension will open a new tab for each message
-- You can stop the sending process at any time by clicking the "Stop Sending" button
-- Make sure to use this responsibly and in accordance with WhatsApp's terms of service
+The login and registration screens are no longer part of the extension package. PHP backend source files remain in the repository for reference; the extension build only includes the manifest, popup, JavaScript, and icons.
 
 ## Features
 
-- Send messages to multiple phone numbers
-- Customizable interval between messages
-- Progress tracking
-- Error handling
-- Ability to stop sending at any time
+- Open directly to the WA BLAST interface without account login or registration.
+- Fetch contacts from the MySQL API.
+- Personalize message templates with `[Name]` and `[Company]`.
+- Configure a sending interval and stop the sending process.
 
-💻 Requirements
-Google Chrome
+Use WhatsApp responsibly, message only appropriate contacts, and comply with applicable laws and WhatsApp's terms.
 
-WhatsApp Web
+## License
 
-Optional: MySQL database for online contact syncing
-
-🧩 Usage
-Add contacts manually or sync with your MySQL database.
-
-Select one or multiple contacts.
-
-Choose the message type (personal, promotion, special wishes).
-
-Send directly via WhatsApp Web.
-
-📦 Folder Structure
-graphql
-Copy
-Edit
-whatsbulk-crm-extension/
-│
-├── auth.php
-├── api.php
-├── manifest.json
-├── background.js
-├── login.html
-├── login.js
-├── popup.html
-├── popup.js
-├── register.html
-├── register.js
-├── styles.css
-├── db_config.php      # Optional for MySQL integration
-├── assets/            # Icons and logos
-└── README.md
-🔐 License
-This project is licensed under the MIT License.
-
-🙌 Support
-For issues or suggestions, feel free to open an Issue or submit a PR.
-
-🚀 Stay Connected. Stay Professional.
-Reach out!📧 Email: ambristech@gmail.com.🌐 GitHub: ambristech
-
-Built with ❤️ for efficient communication!
-
-Let me know if you want help setting up the actual repo, README badges, or uploading project files.
+See the repository's license information.

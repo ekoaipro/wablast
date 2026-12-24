@@ -1,0 +1,63 @@
+name: Build WA BLAST CRX
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, feature/wa-blast-crx]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Chrome
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Stage extension files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/wa-blast
+          cp manifest.json popup.html popup.js icon48.png icon128.png dist/wa-blast/
+          test -f dist/wa-blast/manifest.json
+
+      - name: Prepare signing key
+        shell: bash
+        env:
+          CRX_PRIVATE_KEY_BASE64: ${{ secrets.CRX_PRIVATE_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -n "${CRX_PRIVATE_KEY_BASE64:-}" ]; then
+            printf '%s' "$CRX_PRIVATE_KEY_BASE64" | base64 --decode > dist/wa-blast.pem
+          else
+            echo "No CRX_PRIVATE_KEY_BASE64 secret; generating a temporary signing key."
+            openssl genrsa -out dist/wa-blast.pem 2048
+          fi
+
+      - name: Package CRX
+        shell: bash
+        env:
+          CHROME_BIN: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          set -euo pipefail
+          "$CHROME_BIN" --headless --no-sandbox --disable-gpu --pack-extension="$GITHUB_WORKSPACE/dist/wa-blast" --pack-extension-key="$GITHUB_WORKSPACE/dist/wa-blast.pem"
+          mv dist/wa-blast.crx dist/WA-BLAST.crx
+          cd dist/wa-blast
+          zip -qr ../WA-BLAST.zip .
+
+      - name: Publish build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: WA-BLAST-CRX
+          path: |
+            dist/WA-BLAST.crx
+            dist/WA-BLAST.zip
+          if-no-files-found: error
+          retention-days: 30
