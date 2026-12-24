@@ -188,8 +188,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!contacts.length) return showStatus('Import file CSV / Excel atau tempel data kontak terlebih dahulu.', 'error');
     const minDelay = Number(minIntervalInput.value);
     const maxDelay = Number(maxIntervalInput.value);
-    if (!Number.isInteger(minDelay) || !Number.isInteger(maxDelay) || minDelay < 1 || maxDelay < 1 || minDelay > 3600 || maxDelay > 3600) {
-      return showStatus('Jeda harus berupa angka bulat antara 1 sampai 3600 detik.', 'error');
+    if (!Number.isInteger(minDelay) || !Number.isInteger(maxDelay) || minDelay < 5 || maxDelay < 5 || minDelay > 60 || maxDelay > 60) {
+      return showStatus('Jeda harus berupa angka bulat antara 5 sampai 60 detik.', 'error');
     }
     if (minDelay > maxDelay) return showStatus('Jeda minimum tidak boleh lebih besar dari jeda maksimum.', 'error');
     queueActionStarted = true;
