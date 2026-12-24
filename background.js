@@ -43,12 +43,13 @@ async function startQueue(message) {
 }
 
 async function pauseQueue() {
-  await chrome.alarms.clear(ALARM_NAME);
+  // Simpan status jeda lebih dahulu agar alarm yang sedang berlomba tidak memulai kontak baru.
   const state = await getState();
   if (!state || !state.running) throw new Error('Tidak ada pengiriman aktif untuk dijeda.');
   state.paused = true;
   await chrome.storage.local.set({ [STATE_KEY]: state });
-  notify('Pengiriman dijeda. Kontak yang sedang diproses akan diselesaikan terlebih dahulu.', 'success', { paused: true });
+  await chrome.alarms.clear(ALARM_NAME);
+  notify('Pengiriman dijeda. Kontak yang sedang diproses dapat diselesaikan, tetapi kontak berikutnya tidak akan dimulai.', 'success', { paused: true });
   return { paused: true };
 }
 
@@ -85,7 +86,7 @@ async function getState() {
 }
 
 async function processNext() {
-  const state = await getState();
+  let state = await getState();
   if (!state || !state.running || state.paused || state.waiting) return;
   if (state.index >= state.contacts.length) {
     state.running = false;
@@ -103,8 +104,16 @@ async function processNext() {
   }
   try {
     let tabs = await chrome.tabs.query({ url: 'https://web.whatsapp.com/*' });
+    // Periksa ulang setelah operasi async: Jeda/Stop mungkin ditekan saat pencarian tab berlangsung.
+    let latest = await getState();
+    if (!latest || !latest.running || latest.paused || latest.index !== state.index || latest.waiting) return;
+    state = latest;
     let tab = tabs[0];
     if (!tab) tab = await chrome.tabs.create({ url: 'https://web.whatsapp.com', active: true });
+    // Jangan menimpa status Jeda/Stop dengan snapshot antrean yang sudah kedaluwarsa.
+    latest = await getState();
+    if (!latest || !latest.running || latest.paused || latest.index !== state.index || latest.waiting) return;
+    state = latest;
     state.tabId = tab.id;
     state.waiting = true;
     state.processing = false;
@@ -115,8 +124,11 @@ async function processNext() {
     notify('Membuka chat ' + (contact.name || digits) + ' (' + (state.index + 1) + '/' + state.contacts.length + ').', 'success');
   } catch (error) {
     await recordLog(contact, 'Gagal', 'Gagal membuka WhatsApp Web: ' + error.message);
-    state.waiting = false; state.index++;
-    await chrome.storage.local.set({ [STATE_KEY]: state });
+    const latest = await getState();
+    if (!latest || !latest.running || latest.paused || latest.index !== state.index) return;
+    latest.waiting = false;
+    latest.index++;
+    await chrome.storage.local.set({ [STATE_KEY]: latest });
     await scheduleNext();
   }
 }
