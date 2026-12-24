@@ -8,7 +8,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     WA_BLAST_START: () => startQueue(message),
     WA_BLAST_STOP: () => stopQueue(),
     WA_BLAST_PAUSE: () => pauseQueue(),
-    WA_BLAST_RESUME: () => resumeQueue()
+    WA_BLAST_RESUME: () => resumeQueue(),
+    WA_BLAST_GET_STATE: () => getQueueSnapshot()
   };
   const action = actions[message.type];
   if (!action) return;
@@ -57,8 +58,14 @@ async function resumeQueue() {
   state.paused = false;
   await chrome.storage.local.set({ [STATE_KEY]: state });
   notify('Pengiriman dilanjutkan.', 'success', { resumed: true });
-  if (!state.waiting) await processNext();
+  if (state.waiting && state.tabId != null) await attemptSend(state.tabId);
+  else await processNext();
   return { resumed: true };
+}
+
+async function getQueueSnapshot() {
+  const state = await getState();
+  return { state: state || null };
 }
 
 async function stopQueue() {
@@ -116,7 +123,7 @@ async function processNext() {
 
 async function attemptSend(tabId) {
   const state = await getState();
-  if (!state || !state.running || !state.waiting || state.tabId !== tabId || state.processing) return;
+  if (!state || !state.running || state.paused || !state.waiting || state.tabId !== tabId || state.processing) return;
   state.processing = true;
   await chrome.storage.local.set({ [STATE_KEY]: state });
   const contact = state.contacts[state.index];
