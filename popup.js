@@ -8,6 +8,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const importButton = document.getElementById('importContacts');
   const contactData = document.getElementById('contactData');
   const messageInput = document.getElementById('message');
+  const photoFileInput = document.getElementById('photoFile');
+  const choosePhotoButton = document.getElementById('choosePhoto');
+  const photoPreviewWrap = document.getElementById('photoPreviewWrap');
+  const photoPreview = document.getElementById('photoPreview');
+  const photoName = document.getElementById('photoName');
+  const removePhotoButton = document.getElementById('removePhoto');
+  let photoDataUrl = '';
+  let photoFileName = '';
+
   const minIntervalInput = document.getElementById('minInterval');
   const maxIntervalInput = document.getElementById('maxInterval');
   const startButton = document.getElementById('startButton');
@@ -63,6 +72,41 @@ document.addEventListener('DOMContentLoaded', () => {
     contacts = normalizeRows(parseCSV(contactData.value));
   });
 
+  choosePhotoButton.addEventListener('click', () => photoFileInput.click());
+  photoFileInput.addEventListener('change', async () => {
+    const file = photoFileInput.files && photoFileInput.files[0];
+    if (!file) return;
+    try {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw new Error('Pilih foto JPG, PNG, atau WEBP.');
+      if (file.size > 5 * 1024 * 1024) throw new Error('Ukuran foto maksimal 5 MB.');
+      photoDataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Tidak dapat membaca file foto.'));
+        reader.readAsDataURL(file);
+      });
+      photoFileName = file.name;
+      photoPreview.src = photoDataUrl;
+      photoName.textContent = file.name + ' · ' + (file.size / 1024 / 1024).toFixed(2) + ' MB';
+      photoPreviewWrap.style.display = 'block';
+      showStatus('Foto siap dilampirkan ke semua kontak.', 'success');
+    } catch (error) {
+      photoDataUrl = '';
+      photoFileName = '';
+      photoPreviewWrap.style.display = 'none';
+      showStatus('Gagal memilih foto: ' + error.message, 'error');
+    } finally {
+      photoFileInput.value = '';
+    }
+  });
+  removePhotoButton.addEventListener('click', () => {
+    photoDataUrl = '';
+    photoFileName = '';
+    photoPreview.removeAttribute('src');
+    photoPreviewWrap.style.display = 'none';
+    showStatus('Lampiran foto dihapus.', 'success');
+  });
+
   startButton.addEventListener('click', startSending);
 
 
@@ -109,6 +153,8 @@ document.addEventListener('DOMContentLoaded', () => {
         scheduleAt,
         contacts: scheduledContacts,
         message: messageInput.value,
+        imageDataUrl: photoDataUrl,
+        imageName: photoFileName,
         minDelay,
         maxDelay,
         createdAt: Date.now()
@@ -328,7 +374,7 @@ document.addEventListener('DOMContentLoaded', () => {
     isSending = true;
     startButton.disabled = true;
     startButton.textContent = 'Mengirim...';
-    sendBackgroundMessage({ type: 'WA_BLAST_START', contacts, message: messageInput.value, minDelay, maxDelay })
+    sendBackgroundMessage({ type: 'WA_BLAST_START', contacts, message: messageInput.value, imageDataUrl: photoDataUrl, imageName: photoFileName, minDelay, maxDelay })
       .then(response => {
         if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Tidak ada konfirmasi dari background.');
         startButton.disabled = true;
