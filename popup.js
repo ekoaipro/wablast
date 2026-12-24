@@ -195,7 +195,7 @@ document.addEventListener('DOMContentLoaded', () => {
     pauseButton.disabled = false;
     stopButton.disabled = false;
     pauseButton.textContent = 'Jeda';
-    chrome.runtime.sendMessage({ type: 'WA_BLAST_START', contacts, message: messageInput.value, minDelay, maxDelay })
+    sendBackgroundMessage({ type: 'WA_BLAST_START', contacts, message: messageInput.value, minDelay, maxDelay })
       .then(response => {
         if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Tidak ada konfirmasi dari background.');
         startButton.disabled = true;
@@ -211,6 +211,27 @@ document.addEventListener('DOMContentLoaded', () => {
       });
   }
 
+  function sendBackgroundMessage(message) {
+    return new Promise((resolve, reject) => {
+      try {
+        chrome.runtime.sendMessage(message, response => {
+          const runtimeError = chrome.runtime.lastError;
+          if (runtimeError) {
+            reject(new Error(runtimeError.message || 'Komunikasi dengan background gagal.'));
+            return;
+          }
+          if (typeof response === 'undefined') {
+            reject(new Error('Background tidak mengirim balasan. Muat ulang extension melalui chrome://extensions.'));
+            return;
+          }
+          resolve(response);
+        });
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+
   async function togglePause() {
     pauseButton.disabled = true;
     try {
@@ -219,7 +240,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const state = stored.waBlastQueueState || null;
       if (!state || !state.running) throw new Error('Tidak ada pengiriman aktif untuk dijeda atau dilanjutkan.');
       const resume = Boolean(state.paused);
-      const response = await chrome.runtime.sendMessage({ type: resume ? 'WA_BLAST_RESUME' : 'WA_BLAST_PAUSE' });
+      const response = await sendBackgroundMessage({ type: resume ? 'WA_BLAST_RESUME' : 'WA_BLAST_PAUSE' });
       if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Tidak ada konfirmasi dari background.');
       isSending = true;
       pauseButton.textContent = resume ? 'Jeda' : 'Lanjutkan';
@@ -237,7 +258,7 @@ document.addEventListener('DOMContentLoaded', () => {
     stopButton.disabled = true;
     pauseButton.disabled = true;
     try {
-      const response = await chrome.runtime.sendMessage({ type: 'WA_BLAST_STOP' });
+      const response = await sendBackgroundMessage({ type: 'WA_BLAST_STOP' });
       if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Tidak ada konfirmasi dari background.');
       isSending = false;
       startButton.disabled = false;
