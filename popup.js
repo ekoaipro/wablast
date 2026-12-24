@@ -5,7 +5,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const messageInput = document.getElementById('message');
   const minIntervalInput = document.getElementById('minInterval');
   const maxIntervalInput = document.getElementById('maxInterval');
-  const startButton = document.getElementById('startButton');
+  const startButton = document.getElementById('startButton');\n  const pauseButton = document.getElementById('pauseButton');\n  const stopButton = document.getElementById('stopButton');
   const statusDiv = document.getElementById('status');
   const logList = document.getElementById('logList');
   const exportLogsButton = document.getElementById('exportLogs');
