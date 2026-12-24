@@ -2,12 +2,21 @@ const STATE_KEY = 'waBlastQueueState';
 const LOG_KEY = 'waBlastLogs';
 const ALARM_NAME = 'waBlastNext';
 
-chrome.runtime.onMessage.addListener((message) => {
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message || !message.type) return;
-  if (message.type === 'WA_BLAST_START') startQueue(message);
-  if (message.type === 'WA_BLAST_STOP') stopQueue();
-  if (message.type === 'WA_BLAST_PAUSE') pauseQueue();
-  if (message.type === 'WA_BLAST_RESUME') resumeQueue();
+  const actions = {
+    WA_BLAST_START: () => startQueue(message),
+    WA_BLAST_STOP: () => stopQueue(),
+    WA_BLAST_PAUSE: () => pauseQueue(),
+    WA_BLAST_RESUME: () => resumeQueue()
+  };
+  const action = actions[message.type];
+  if (!action) return;
+  Promise.resolve().then(action).then(
+    result => sendResponse({ ok: true, ...(result || {}) }),
+    error => sendResponse({ ok: false, error: error && error.message ? error.message : String(error) })
+  );
+  return true;
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
@@ -20,7 +29,7 @@ chrome.alarms.onAlarm.addListener(alarm => {
 
 async function startQueue(message) {
   const contacts = Array.isArray(message.contacts) ? message.contacts : [];
-  if (!contacts.length) return;
+  if (!contacts.length) throw new Error('Tidak ada kontak dalam antrean.');
   const state = {
     running: true, paused: false, waiting: false, processing: false, index: 0, contacts,
     message: String(message.message || ''), minDelay: Number(message.minDelay),
@@ -29,24 +38,27 @@ async function startQueue(message) {
   await chrome.storage.local.set({ [STATE_KEY]: state });
   notify('Antrean dimulai untuk ' + contacts.length + ' kontak.', 'success');
   await processNext();
+  return { started: true };
 }
 
 async function pauseQueue() {
   await chrome.alarms.clear(ALARM_NAME);
   const state = await getState();
-  if (!state || !state.running) return;
+  if (!state || !state.running) throw new Error('Tidak ada pengiriman aktif untuk dijeda.');
   state.paused = true;
   await chrome.storage.local.set({ [STATE_KEY]: state });
   notify('Pengiriman dijeda. Kontak yang sedang diproses akan diselesaikan terlebih dahulu.', 'success', { paused: true });
+  return { paused: true };
 }
 
 async function resumeQueue() {
   const state = await getState();
-  if (!state || !state.running) return;
+  if (!state || !state.running) throw new Error('Tidak ada pengiriman aktif untuk dilanjutkan.');
   state.paused = false;
   await chrome.storage.local.set({ [STATE_KEY]: state });
   notify('Pengiriman dilanjutkan.', 'success', { resumed: true });
   if (!state.waiting) await processNext();
+  return { resumed: true };
 }
 
 async function stopQueue() {
@@ -57,6 +69,7 @@ async function stopQueue() {
     await chrome.storage.local.set({ [STATE_KEY]: state });
   }
   notify('Pengiriman dihentikan.', 'success', { stopped: true });
+  return { stopped: true };
 }
 
 async function getState() {
@@ -97,7 +110,7 @@ async function processNext() {
     await recordLog(contact, 'Gagal', 'Gagal membuka WhatsApp Web: ' + error.message);
     state.waiting = false; state.index++;
     await chrome.storage.local.set({ [STATE_KEY]: state });
-    scheduleNext(state);
+    await scheduleNext();
   }
 }
 
@@ -152,20 +165,26 @@ async function attemptSend(tabId) {
 
 async function finishContact(state, contact, status, detail) {
   await recordLog(contact, status, detail);
-  state.waiting = false; state.processing = false; state.index++;
-  await chrome.storage.local.set({ [STATE_KEY]: state });
+  const latest = await getState();
+  if (!latest) return;
+  // Do not overwrite a Stop/Pause command issued while this contact was processing.
+  latest.waiting = false;
+  latest.processing = false;
+  latest.index = Math.max(latest.index, state.index + 1);
+  await chrome.storage.local.set({ [STATE_KEY]: latest });
   notify((status === 'Terkirim' ? 'Pesan terkirim: ' : 'Gagal: ') + (contact.name || contact.phone_number) + '. ' + detail, status === 'Terkirim' ? 'success' : 'error');
-  scheduleNext(state);
+  await scheduleNext();
 }
 
-function scheduleNext(state) {
-  if (!state.running) return;
+async function scheduleNext() {
+  const state = await getState();
+  if (!state || !state.running || state.paused || state.waiting) return;
   if (state.index >= state.contacts.length) return processNext();
   const min = Math.max(1, Number(state.minDelay) || 1);
   const max = Math.max(min, Number(state.maxDelay) || min);
   const delaySeconds = Math.floor(Math.random() * (max - min + 1)) + min;
   notify('Menunggu ' + delaySeconds + ' detik sebelum kontak berikutnya.', 'success');
-  chrome.alarms.create(ALARM_NAME, { when: Date.now() + delaySeconds * 1000 });
+  await chrome.alarms.create(ALARM_NAME, { when: Date.now() + delaySeconds * 1000 });
 }
 
 async function recordLog(contact, status, detail) {
