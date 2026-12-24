@@ -51,7 +51,86 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 
 chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === ALARM_NAME) processNext();
+  if (alarm.name === SCHEDULE_ALARM) startScheduledCampaign();
 });
+
+chrome.runtime.onStartup.addListener(() => recoverScheduledCampaign());
+chrome.runtime.onInstalled.addListener(() => recoverScheduledCampaign());
+
+async function createScheduledCampaign(message) {
+  const scheduleAt = Number(message.scheduleAt);
+  const contacts = Array.isArray(message.contacts) ? message.contacts : [];
+  const minDelay = Number(message.minDelay);
+  const maxDelay = Number(message.maxDelay);
+  if (!contacts.length) throw new Error('Tidak ada kontak dalam jadwal.');
+  if (!Number.isFinite(scheduleAt) || scheduleAt < Date.now() + 60000) throw new Error('Jadwal harus minimal 1 menit dari sekarang.');
+  if (!Number.isInteger(minDelay) || !Number.isInteger(maxDelay) || minDelay < 5 || maxDelay > 60 || minDelay > maxDelay) {
+    throw new Error('Rentang jeda harus 5 sampai 60 detik dan minimum tidak boleh melebihi maksimum.');
+  }
+  const queue = await getState();
+  if (queue && queue.running) throw new Error('Masih ada pengiriman aktif. Selesaikan atau hentikan dahulu.');
+  const current = await getScheduledCampaign();
+  if (current.schedule && current.schedule.status === 'scheduled') throw new Error('Masih ada jadwal aktif. Batalkan jadwal lama terlebih dahulu.');
+  const schedule = { status: 'scheduled', statusLabel: 'Menunggu', scheduleAt, contacts,
+    message: String(message.message || ''), minDelay, maxDelay, createdAt: Date.now() };
+  await chrome.storage.local.set({ [SCHEDULE_KEY]: schedule });
+  await chrome.alarms.create(SCHEDULE_ALARM, { when: scheduleAt });
+  notifySchedule('Jadwal berhasil disimpan untuk ' + new Date(scheduleAt).toLocaleString() + '.', 'success');
+  return { scheduled: true, scheduleAt };
+}
+
+async function getScheduledCampaign() {
+  const data = await chrome.storage.local.get({ [SCHEDULE_KEY]: null });
+  return { schedule: data[SCHEDULE_KEY] || null };
+}
+
+async function cancelScheduledCampaign() {
+  const current = await getScheduledCampaign();
+  if (!current.schedule || current.schedule.status !== 'scheduled') throw new Error('Tidak ada jadwal yang menunggu.');
+  await chrome.alarms.clear(SCHEDULE_ALARM);
+  current.schedule.status = 'cancelled';
+  current.schedule.statusLabel = 'Dibatalkan';
+  current.schedule.cancelledAt = Date.now();
+  await chrome.storage.local.set({ [SCHEDULE_KEY]: current.schedule });
+  notifySchedule('Jadwal pengiriman dibatalkan.', 'success', { cancelled: true });
+  return { cancelled: true };
+}
+
+async function recoverScheduledCampaign() {
+  const result = await getScheduledCampaign();
+  const schedule = result.schedule;
+  if (!schedule || schedule.status !== 'scheduled') return;
+  if (schedule.scheduleAt <= Date.now()) await startScheduledCampaign();
+  else await chrome.alarms.create(SCHEDULE_ALARM, { when: schedule.scheduleAt });
+}
+
+async function startScheduledCampaign() {
+  const result = await getScheduledCampaign();
+  const schedule = result.schedule;
+  if (!schedule || schedule.status !== 'scheduled') return;
+  if (schedule.scheduleAt > Date.now()) {
+    await chrome.alarms.create(SCHEDULE_ALARM, { when: schedule.scheduleAt });
+    return;
+  }
+  const queue = await getState();
+  if (queue && queue.running) {
+    schedule.status = 'failed';
+    schedule.statusLabel = 'Gagal: antrean lain sedang berjalan';
+    await chrome.storage.local.set({ [SCHEDULE_KEY]: schedule });
+    notifySchedule('Jadwal tidak dijalankan karena pengiriman lain masih aktif.', 'error');
+    return;
+  }
+  schedule.status = 'started';
+  schedule.statusLabel = 'Dimulai';
+  schedule.startedAt = Date.now();
+  await chrome.storage.local.set({ [SCHEDULE_KEY]: schedule });
+  await startQueue(schedule);
+  notifySchedule('Waktu jadwal tiba. Pengiriman otomatis dimulai.', 'success', { started: true });
+}
+
+function notifySchedule(text, status, extra = {}) {
+  chrome.runtime.sendMessage({ type: 'WA_BLAST_SCHEDULE_STATUS', text, status, ...extra }).catch(() => {});
+}
 
 async function startQueue(message) {
   const contacts = Array.isArray(message.contacts) ? message.contacts : [];
