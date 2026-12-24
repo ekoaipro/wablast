@@ -67,7 +67,7 @@
     return status;
   }
 
-  window.WABlastLicense = {
+  globalThis.WABlastLicense = {
     getDeviceId,
     verifyKey,
     getStatus,
