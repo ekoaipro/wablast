@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "WA BLAST",
   "short_name": "WA BLAST",
-  "version": "1.5.6",
-  "description": "WA BLAST - WhatsApp bulk messaging with offline lifetime license activation",
+  "version": "1.5.7",
+  "description": "WA BLAST - WhatsApp bulk messaging with Eko License Manager activation",
   "permissions": [
     "activeTab",
     "scripting",
@@ -13,7 +13,8 @@
     "sidePanel"
   ],
   "host_permissions": [
-    "https://web.whatsapp.com/*"
+    "https://web.whatsapp.com/*",
+    "https://ekolicensemanager.vercel.app/*"
   ],
   "action": {},
   "icons": {
