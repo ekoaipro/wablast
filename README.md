@@ -1,5 +1,10 @@
 # WA BLAST CRX
 
+## Version 1.5.8 (Develop)
+
+- Adds modern, animated notification cards for success, error, warning, and information states.
+- Shows scheduled-send confirmation with a clearer title, scheduled time, and Chrome-running reminder.
+
 Chrome extension for WhatsApp Web bulk messaging.
 
 ## Version 1.5.7
