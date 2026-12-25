@@ -58,6 +58,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     activateButton.disabled = true;
     activateButton.textContent = 'Memeriksa...';
     try {
+      // Pulihkan Device ID asli dari License Key agar pemasangan ulang atau
+      // perubahan lokasi folder tidak memaksa penerbitan lisensi baru.
+      deviceId = await WABlastLicense.restoreDeviceIdFromLicenseKey(key);
+      deviceField.value = deviceId;
       // Ambil public key resmi dari License Manager pada aktivasi pertama.
       const publicKey = await WABlastLicense.getPublicKey?.();
       const result = await WABlastLicense.verifyKey(key, deviceId, { publicKey });
