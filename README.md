@@ -66,3 +66,8 @@ Chrome extension for WhatsApp Web bulk messaging.
 
 - Simplifies the sent activity log message when WhatsApp Web clears the composer after Send.
 - Removes the lengthy verification disclaimer from the activity detail.
+
+
+## Version 1.6.6 (Develop)
+
+- Shortens the sent activity log detail to “Pesan terkirim.”
