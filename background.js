@@ -331,17 +331,27 @@ async function attemptSend(tabId) {
           }
           return button;
         };
-
+        const normalize = value => String(value || '').replace(/\\s+/g, ' ').trim();
         const deadline = Date.now() + 60000;
         while (Date.now() < deadline) {
           const button = findSendButton();
           if (visible(button) && !button.disabled && button.getAttribute('aria-disabled') !== 'true') {
             button.click();
-            await wait(1500);
+            // Jangan anggap kolom kosong sebagai bukti kirim. Pastikan pesan muncul
+            // sebagai gelembung keluar di percakapan WhatsApp Web.
+            const verifyDeadline = Date.now() + 10000;
+            while (Date.now() < verifyDeadline) {
+              const outgoing = Array.from(document.querySelectorAll('.message-out')).some(node =>
+                normalize(node.innerText || node.textContent).includes(normalize(caption))
+              );
+              if (outgoing) return { ok: true, detail: 'Pesan muncul pada percakapan WhatsApp sebagai pesan keluar.' };
+              await wait(500);
+            }
             const composer = document.querySelector('[contenteditable="true"][data-tab], footer [contenteditable="true"], [role="textbox"][contenteditable="true"]');
             const remainingText = composer ? (composer.innerText || composer.textContent || '').trim() : '';
-            if (!remainingText) return { ok: true, detail: 'Pesan terkirim; kolom pesan sudah kosong setelah tombol kirim ditekan.' };
-            return { ok: false, detail: 'Pesan belum terkonfirmasi terkirim; teks masih ada di kolom pesan.' };
+            return { ok: false, detail: remainingText
+              ? 'Pesan belum terkonfirmasi. Teks masih berada di kolom pesan.'
+              : 'Kolom pesan sudah kosong, tetapi pesan keluar belum ditemukan pada percakapan. Status tidak ditandai terkirim.' };
           }
           await wait(1000);
         }
