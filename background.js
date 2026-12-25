@@ -360,8 +360,11 @@ async function attemptSend(tabId) {
       }
     });
     const result = results && results[0] && results[0].result;
-    await finishContact(state, contact, result && result.status ? result.status : 'Gagal',
-      result && result.detail ? result.detail : 'WhatsApp Web tidak mengembalikan hasil pengiriman.');
+    const finalStatus = result && result.status ? result.status : 'Gagal';
+    const finalDetail = finalStatus === 'Terkirim'
+      ? ''
+      : (result && result.detail ? result.detail : 'WhatsApp Web tidak mengembalikan hasil pengiriman.');
+    await finishContact(state, contact, finalStatus, finalDetail);
   } catch (error) {
     await finishContact(state, contact, 'Gagal', 'Gagal menjalankan proses pada WhatsApp Web: ' + error.message);
   }
@@ -376,7 +379,8 @@ async function finishContact(state, contact, status, detail) {
   latest.processing = false;
   latest.index = Math.max(latest.index, state.index + 1);
   await chrome.storage.local.set({ [STATE_KEY]: latest });
-  notify((status === 'Terkirim' ? 'Pesan terkirim: ' : status === 'Tidak Terkonfirmasi' ? 'Pengiriman belum terkonfirmasi: ' : 'Gagal: ') + (contact.name || contact.phone_number) + '. ' + detail, status === 'Terkirim' ? 'success' : status === 'Tidak Terkonfirmasi' ? 'warning' : 'error');
+  const message = (status === 'Terkirim' ? 'Pesan terkirim: ' : status === 'Tidak Terkonfirmasi' ? 'Pengiriman belum terkonfirmasi: ' : 'Gagal: ') + (contact.name || contact.phone_number) + (status === 'Terkirim' || !detail ? '' : '. ' + detail);
+  notify(message, status === 'Terkirim' ? 'success' : status === 'Tidak Terkonfirmasi' ? 'warning' : 'error');
   await scheduleNext();
 }
 
