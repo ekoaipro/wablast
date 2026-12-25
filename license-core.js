@@ -49,7 +49,7 @@
   }
 
   async function importPublicKey(pem) {
-    const base64 = String(pem).replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\\s/g, '');
+    const base64 = String(pem).replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\s/g, '');
     return crypto.subtle.importKey(
       'spki',
       decodeBase64(base64),
@@ -126,6 +126,7 @@
 
   globalThis.WABlastLicense = {
     getDeviceId,
+    getPublicKey,
     verifyKey,
     getStatus,
     requireActive,
