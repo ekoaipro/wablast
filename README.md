@@ -83,3 +83,9 @@ Chrome extension for WhatsApp Web bulk messaging.
 - Adds license Device ID recovery from the signed EKO1 License Key during manual reactivation.
 - Allows an existing license key to restore its original device binding after reinstalling the unpacked extension or changing its folder/extension identity, subject to Ed25519 signature verification.
 - Normal updates should still replace files in the same extension folder and use Reload; do not remove the extension.
+
+
+## Version 1.6.9 (Develop)
+
+- Fixes license activation error caused by reassigning a constant Device ID variable.
+- Verifies the License Key signature before saving a recovered Device ID, preventing an invalid key from overwriting the locally stored device binding.
