@@ -96,3 +96,8 @@ Chrome extension for WhatsApp Web bulk messaging.
 - Removes fallback error text from successful send records when WhatsApp Web returns an empty detail.
 - Hides redundant details for successful sends in activity history and CSV exports, including older saved log entries.
 - Keeps diagnostic details for unconfirmed and failed sends.
+
+
+## Version 1.7.1 (Develop)
+
+- Enforces an empty detail field when recording successful sends, so fallback diagnostic text cannot be saved under Terkirim status.
