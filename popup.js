@@ -177,7 +177,7 @@
         cancelScheduleButton.style.display = 'block';
       } else if (schedule && schedule.status === 'scheduled') {
         scheduleAtInput.value = new Date(schedule.scheduleAt - new Date().getTimezoneOffset() * 60000).toISOString().slice(0,16);
-        showScheduleStatus('Menunggu jadwal: ' + new Date(schedule.scheduleAt).toLocaleString() + '. Chrome harus tetap berjalan.', 'success');
+        showScheduleStatus('Jadwal tersimpan untuk ' + new Date(schedule.scheduleAt).toLocaleString() + '. Panel boleh ditutup; Chrome harus tetap berjalan.', 'success');
         cancelScheduleButton.style.display = 'block';
       } else if (schedule && schedule.status) {
         const statusMessages = {
@@ -568,7 +568,7 @@
       const parts = body.match(/^Jadwal tersimpan untuk (.+?)\. Panel boleh ditutup; Chrome harus tetap berjalan\.?$/);
       if (parts) {
         body = 'Pengiriman pesan sudah masuk ke antrean terjadwal.';
-        detail = '📅 ' + parts[1] + '\\n⏱ Chrome harus tetap berjalan agar pengiriman diproses sesuai jadwal.';
+        detail = '📅 ' + parts[1] + '\n⏱ Chrome harus tetap berjalan agar pengiriman diproses sesuai jadwal.';
       } else {
         body = body.replace('Jadwal tersimpan untuk ', 'Waktu pengiriman: ');
       }
