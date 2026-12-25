@@ -101,3 +101,8 @@ Chrome extension for WhatsApp Web bulk messaging.
 ## Version 1.7.1 (Develop)
 
 - Enforces an empty detail field when recording successful sends, so fallback diagnostic text cannot be saved under Terkirim status.
+
+
+## Version 1.7.2 (Develop)
+
+- Hides the green completion notice after all contacts have been processed; errors and warnings remain visible.
