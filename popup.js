@@ -387,7 +387,14 @@
       return;
     }
     if (message.type === 'WA_BLAST_STATUS') {
-      showStatus(message.text, message.status || 'success');
+      if (message.done && (message.status || 'success') === 'success') {
+        if (statusDiv) {
+          statusDiv.replaceChildren();
+          statusDiv.hidden = true;
+        }
+      } else {
+        showStatus(message.text, message.status || 'success');
+      }
       if (message.done || message.stopped) {
         isSending = false;
         startButton.disabled = false;
