@@ -1,9 +1,11 @@
 (function () {
   'use strict';
-  const PUBLIC_KEY = 'sfplqRgqy75iFnoCAevzMKiYMhA9AKhL1aRpDz82n1U';
-  const PRODUCT = 'WABLAST-CRX';
+
+  const LICENSE_MANAGER = 'https://ekolicensemanager.vercel.app';
+  const PRODUCT_CODE = 'WCRX';
   const DEVICE_KEY = 'waBlastDeviceId';
   const LICENSE_KEY = 'waBlastLicenseKey';
+  const PUBLIC_KEY_CACHE = 'waBlastLicensePublicKey';
 
   function decodeBase64Url(value) {
     const normalized = String(value).replace(/-/g, '+').replace(/_/g, '/');
@@ -12,10 +14,9 @@
     return Uint8Array.from(binary, char => char.charCodeAt(0));
   }
 
-  function encodeBase64Url(bytes) {
-    let binary = '';
-    for (const byte of bytes) binary += String.fromCharCode(byte);
-    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  function decodeBase64(value) {
+    const binary = atob(String(value));
+    return Uint8Array.from(binary, char => char.charCodeAt(0));
   }
 
   async function getDeviceId() {
@@ -27,43 +28,99 @@
     return id;
   }
 
-  async function verifyKey(licenseKey, expectedDeviceId) {
+  async function getPublicKey(forceRefresh = false) {
+    const cached = await chrome.storage.local.get(PUBLIC_KEY_CACHE);
+    if (!forceRefresh && cached[PUBLIC_KEY_CACHE]) return cached[PUBLIC_KEY_CACHE];
+
+    const response = await fetch(LICENSE_MANAGER + '/api/public-key', {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      cache: 'no-store'
+    });
+    if (!response.ok) {
+      throw new Error('Tidak dapat terhubung ke Eko License Manager untuk mengambil public key.');
+    }
+    const data = await response.json();
+    if (data.algorithm !== 'Ed25519' || typeof data.publicKey !== 'string') {
+      throw new Error('Public key dari License Manager tidak valid.');
+    }
+    await chrome.storage.local.set({ [PUBLIC_KEY_CACHE]: data.publicKey });
+    return data.publicKey;
+  }
+
+  async function importPublicKey(pem) {
+    const base64 = String(pem).replace(/-----BEGIN PUBLIC KEY-----|-----END PUBLIC KEY-----|\\s/g, '');
+    return crypto.subtle.importKey(
+      'spki',
+      decodeBase64(base64),
+      { name: 'Ed25519' },
+      false,
+      ['verify']
+    );
+  }
+
+  async function verifyKey(licenseCode, expectedDeviceId, options = {}) {
     try {
-      const parts = String(licenseKey || '').trim().split('.');
-      if (parts.length !== 2) return { valid: false, reason: 'Format License Key tidak valid.' };
-      const payloadBytes = decodeBase64Url(parts[0]);
-      const signature = decodeBase64Url(parts[1]);
-      const payloadText = new TextDecoder().decode(payloadBytes);
-      const payload = JSON.parse(payloadText);
-      if (payload.version !== 1 || payload.product !== PRODUCT || payload.licenseType !== 'lifetime') {
-        return { valid: false, reason: 'Lisensi tidak cocok dengan produk WA BLAST.' };
+      const code = String(licenseCode || '').trim();
+      if (!code.startsWith('EKO1.')) {
+        return { valid: false, reason: 'Format License Key tidak dikenali. Gunakan key dari Eko License Manager.' };
+      }
+
+      const encoded = code.slice(5);
+      const envelope = JSON.parse(new TextDecoder().decode(decodeBase64Url(encoded)));
+      const payload = envelope && envelope.payload;
+      if (!payload || envelope.algorithm !== 'Ed25519' || typeof envelope.signature !== 'string') {
+        return { valid: false, reason: 'Struktur License Key tidak valid.' };
+      }
+      if (payload.schema !== 1 || payload.productCode !== PRODUCT_CODE) {
+        return { valid: false, reason: 'Lisensi tidak cocok dengan produk WA BLAST CHROME (WCRX).' };
       }
       if (payload.deviceId !== expectedDeviceId) {
         return { valid: false, reason: 'License Key bukan untuk komputer ini.' };
       }
-      const publicKey = await crypto.subtle.importKey(
-        'raw', decodeBase64Url(PUBLIC_KEY), { name: 'Ed25519' }, false, ['verify']
-      );
-      const valid = await crypto.subtle.verify(
-        { name: 'Ed25519' }, publicKey, signature, payloadBytes
-      );
-      return valid
-        ? { valid: true, payload }
-        : { valid: false, reason: 'Tanda tangan lisensi tidak sah.' };
+      if (!['lifetime', 'term'].includes(payload.type)) {
+        return { valid: false, reason: 'Jenis lisensi tidak dikenali.' };
+      }
+      if (payload.type === 'term') {
+        const expiry = Date.parse(payload.expiresAt || '');
+        if (!Number.isFinite(expiry) || Date.now() > expiry) {
+          return { valid: false, reason: 'Masa berlaku lisensi telah berakhir.' };
+        }
+      }
+
+      let pem = options.publicKey;
+      if (!pem) {
+        const cached = await chrome.storage.local.get(PUBLIC_KEY_CACHE);
+        pem = cached[PUBLIC_KEY_CACHE];
+      }
+      if (!pem && options.allowNetwork !== false) pem = await getPublicKey();
+      if (!pem) return { valid: false, reason: 'Public key belum tersedia. Hubungkan internet untuk aktivasi pertama.' };
+
+      const publicKey = await importPublicKey(pem);
+      const payloadBytes = new TextEncoder().encode(JSON.stringify(payload));
+      const signature = decodeBase64(envelope.signature);
+      const valid = await crypto.subtle.verify({ name: 'Ed25519' }, publicKey, signature, payloadBytes);
+      if (!valid) return { valid: false, reason: 'Tanda tangan lisensi tidak sah.' };
+      return { valid: true, payload };
     } catch (error) {
-      return { valid: false, reason: 'License Key tidak valid atau tidak dapat diverifikasi.' };
+      return { valid: false, reason: error.message || 'License Key tidak valid atau tidak dapat diverifikasi.' };
     }
   }
 
   async function getStatus() {
-    const data = await chrome.storage.local.get([DEVICE_KEY, LICENSE_KEY]);
-    if (!data[DEVICE_KEY] || !data[LICENSE_KEY]) return { valid: false, reason: 'Aplikasi belum diaktivasi.' };
-    return verifyKey(data[LICENSE_KEY], data[DEVICE_KEY]);
+    const data = await chrome.storage.local.get([DEVICE_KEY, LICENSE_KEY, PUBLIC_KEY_CACHE]);
+    if (!data[DEVICE_KEY] || !data[LICENSE_KEY]) {
+      return { valid: false, reason: 'Aplikasi belum diaktivasi.' };
+    }
+    return verifyKey(data[LICENSE_KEY], data[DEVICE_KEY], {
+      publicKey: data[PUBLIC_KEY_CACHE],
+      allowNetwork: false
+    });
   }
 
   async function requireActive() {
     const status = await getStatus();
-    if (!status.valid) throw new Error('Lisensi WA BLAST belum aktif. Silakan aktivasi License Key.');
+    if (!status.valid) throw new Error('Lisensi WA BLAST belum aktif. Silakan aktivasi menggunakan License Key dari Eko License Manager.');
     return status;
   }
 
@@ -73,6 +130,7 @@
     getStatus,
     requireActive,
     saveKey: key => chrome.storage.local.set({ [LICENSE_KEY]: String(key).trim() }),
-    getKey: async () => (await chrome.storage.local.get(LICENSE_KEY))[LICENSE_KEY] || ''
+    getKey: async () => (await chrome.storage.local.get(LICENSE_KEY))[LICENSE_KEY] || '',
+    getProductCode: () => PRODUCT_CODE
   };
 })();
