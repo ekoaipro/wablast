@@ -23,7 +23,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.body.appendChild(script);
   }
 
-  const deviceId = await WABlastLicense.getDeviceId();
+  let deviceId = await WABlastLicense.getDeviceId();
   deviceField.value = deviceId;
   const savedKey = await WABlastLicense.getKey();
   if (savedKey) keyField.value = savedKey;
@@ -66,6 +66,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const publicKey = await WABlastLicense.getPublicKey?.();
       const result = await WABlastLicense.verifyKey(key, deviceId, { publicKey });
       if (!result.valid) return showMessage(result.reason, 'error');
+      await WABlastLicense.saveDeviceId(deviceId);
       await WABlastLicense.saveKey(key);
       const typeLabel = result.payload.type === 'lifetime'
         ? 'Aktivasi berhasil. Lisensi Lifetime aktif.'
