@@ -515,8 +515,9 @@
       const meta = document.createElement('small');
       meta.textContent = new Date(item.time).toLocaleString() + ' · ' + item.phone;
       const detail = document.createElement('div');
-      detail.textContent = item.detail || '';
-      line.append(heading, meta, detail);
+      detail.textContent = item.status === 'Terkirim' ? '' : (item.detail || '');
+      line.append(heading, meta);
+      if (detail.textContent) line.appendChild(detail);
       logList.appendChild(line);
     });
     if (!sendLogs.length) {
@@ -529,7 +530,7 @@
   function exportLogs() {
     if (!sendLogs.length) return showStatus('Belum ada log untuk diekspor.', 'error');
     const columns = ['Waktu', 'Nama', 'Perusahaan', 'Nomor Telepon', 'Status', 'Keterangan'];
-    const rows = sendLogs.map(item => [item.time, item.name, item.company, item.phone, item.status, item.detail]);
+    const rows = sendLogs.map(item => [item.time, item.name, item.company, item.phone, item.status, item.status === 'Terkirim' ? '' : item.detail]);
     const csvCell = value => '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"';
     const csv = '\uFEFF' + [columns, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
