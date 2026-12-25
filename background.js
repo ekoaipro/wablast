@@ -398,8 +398,10 @@ async function scheduleNext() {
 async function recordLog(contact, status, detail) {
   const data = await chrome.storage.local.get({ [LOG_KEY]: [] });
   const logs = Array.isArray(data[LOG_KEY]) ? data[LOG_KEY] : [];
+  // Successful sends must never carry diagnostic fallback text in saved history.
+  const savedDetail = status === 'Terkirim' ? '' : (detail || '');
   logs.unshift({ time: new Date().toISOString(), name: contact.name || '', company: contact.company_name || '',
-    phone: contact.phone_number || '', status, detail });
+    phone: contact.phone_number || '', status, detail: savedDetail });
   await chrome.storage.local.set({ [LOG_KEY]: logs.slice(0, 5000) });
 }
 
