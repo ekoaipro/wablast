@@ -106,3 +106,8 @@ Chrome extension for WhatsApp Web bulk messaging.
 ## Version 1.7.2 (Develop)
 
 - Hides the green completion notice after all contacts have been processed; errors and warnings remain visible.
+
+
+## Version 1.7.3 (Develop)
+
+- Removes the Company column from exported activity logs and renames Phone Number to WhatsApp Number (Nomor WA).
