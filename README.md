@@ -89,3 +89,10 @@ Chrome extension for WhatsApp Web bulk messaging.
 
 - Fixes license activation error caused by reassigning a constant Device ID variable.
 - Verifies the License Key signature before saving a recovered Device ID, preventing an invalid key from overwriting the locally stored device binding.
+
+
+## Version 1.7.0 (Develop)
+
+- Removes fallback error text from successful send records when WhatsApp Web returns an empty detail.
+- Hides redundant details for successful sends in activity history and CSV exports, including older saved log entries.
+- Keeps diagnostic details for unconfirmed and failed sends.
