@@ -344,14 +344,15 @@ async function attemptSend(tabId) {
               const outgoing = Array.from(document.querySelectorAll('.message-out')).some(node =>
                 normalize(node.innerText || node.textContent).includes(normalize(caption))
               );
-              if (outgoing) return { ok: true, detail: 'Pesan muncul pada percakapan WhatsApp sebagai pesan keluar.' };
+              if (outgoing) return { status: 'Terkirim', detail: 'Pesan terlihat pada percakapan WhatsApp sebagai pesan keluar.' };
               await wait(500);
             }
             const composer = document.querySelector('[contenteditable="true"][data-tab], footer [contenteditable="true"], [role="textbox"][contenteditable="true"]');
             const remainingText = composer ? (composer.innerText || composer.textContent || '').trim() : '';
-            return { ok: false, detail: remainingText
-              ? 'Pesan belum terkonfirmasi. Teks masih berada di kolom pesan.'
-              : 'Kolom pesan sudah kosong, tetapi pesan keluar belum ditemukan pada percakapan. Status tidak ditandai terkirim.' };
+            if (!remainingText) {
+              return { status: 'Terkirim', detail: 'WhatsApp mengosongkan kolom pesan setelah tombol kirim ditekan. Status centang dan penerimaan oleh penerima belum diverifikasi.' };
+            }
+            return { status: 'Tidak Terkonfirmasi', detail: 'Tombol kirim sudah ditekan, tetapi teks masih berada di kolom pesan dan pesan keluar belum terlihat.' };
           }
           await wait(1000);
         }
@@ -359,7 +360,7 @@ async function attemptSend(tabId) {
       }
     });
     const result = results && results[0] && results[0].result;
-    await finishContact(state, contact, result && result.ok ? 'Terkirim' : 'Gagal',
+    await finishContact(state, contact, result && result.status ? result.status : 'Gagal',
       result && result.detail ? result.detail : 'WhatsApp Web tidak mengembalikan hasil pengiriman.');
   } catch (error) {
     await finishContact(state, contact, 'Gagal', 'Gagal menjalankan proses pada WhatsApp Web: ' + error.message);
@@ -375,7 +376,7 @@ async function finishContact(state, contact, status, detail) {
   latest.processing = false;
   latest.index = Math.max(latest.index, state.index + 1);
   await chrome.storage.local.set({ [STATE_KEY]: latest });
-  notify((status === 'Terkirim' ? 'Pesan terkirim: ' : 'Gagal: ') + (contact.name || contact.phone_number) + '. ' + detail, status === 'Terkirim' ? 'success' : 'error');
+  notify((status === 'Terkirim' ? 'Pesan terkirim: ' : status === 'Tidak Terkonfirmasi' ? 'Pengiriman belum terkonfirmasi: ' : 'Gagal: ') + (contact.name || contact.phone_number) + '. ' + detail, status === 'Terkirim' ? 'success' : status === 'Tidak Terkonfirmasi' ? 'warning' : 'error');
   await scheduleNext();
 }
 
