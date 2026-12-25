@@ -3,7 +3,7 @@ name: Build WA BLAST CRX
 on:
   workflow_dispatch:
   push:
-    branches: [main, develop, feature/wa-blast-crx]
+    branches: [main, develop, feature/wa-blast-crx, stable/v1.7.2]
     tags: ["v*"]
 
 permissions:
