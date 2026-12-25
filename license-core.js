@@ -36,10 +36,15 @@
     if (typeof restoredId !== 'string' || !/^[A-F0-9]{32}$/i.test(restoredId)) {
       throw new Error('Device ID pada License Key tidak valid.');
     }
-    // Device ID hanya dipulihkan dari payload; tanda tangan tetap wajib diverifikasi
-    // sebelum key disimpan atau aplikasi dibuka.
-    await chrome.storage.local.set({ [DEVICE_KEY]: restoredId.toUpperCase() });
+    // Jangan simpan Device ID sebelum tanda tangan License Key diverifikasi.
     return restoredId.toUpperCase();
+  }
+
+  async function saveDeviceId(deviceId) {
+    if (typeof deviceId !== 'string' || !/^[A-F0-9]{32}$/i.test(deviceId)) {
+      throw new Error('Device ID tidak valid.');
+    }
+    await chrome.storage.local.set({ [DEVICE_KEY]: deviceId.toUpperCase() });
   }
 
   async function getPublicKey(forceRefresh = false) {
@@ -141,6 +146,7 @@
   globalThis.WABlastLicense = {
     getDeviceId,
     restoreDeviceIdFromLicenseKey,
+    saveDeviceId,
     getPublicKey,
     verifyKey,
     getStatus,
