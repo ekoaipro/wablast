@@ -71,3 +71,8 @@ Chrome extension for WhatsApp Web bulk messaging.
 ## Version 1.6.6 (Develop)
 
 - Shortens the sent activity log detail to “Pesan terkirim.”
+
+
+## Version 1.6.7 (Develop)
+
+- Removes redundant activity detail for successful sends; the “Terkirim” status above is sufficient.
