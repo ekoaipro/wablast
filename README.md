@@ -1,9 +1,10 @@
 # WA BLAST CRX
 
-## Version 1.6.0 (Develop)
+## Version 1.6.1 (Develop)
 
-- Fixes the empty schedule state so “Belum ada jadwal pengiriman” is shown as informational, not as a success.
-- Keeps success styling only for an actually saved or active schedule.
+- Fixes schedule-status restoration so empty and unknown states are informational, never success.
+- Shows completed schedules as success, cancelled schedules as information, and missed/failed schedules as warning or error.
+- Prevents an empty-schedule message from being rendered with success styling even if an older background event sends the wrong status.
 
 ## Version 1.5.8
 
