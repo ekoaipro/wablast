@@ -46,3 +46,10 @@ Chrome extension for WhatsApp Web bulk messaging.
 - License signatures use Ed25519.
 - A license is valid only for its matching product code and Device ID.
 - Term licenses are rejected after their expiry timestamp.
+
+
+## Version 1.6.2 (Develop)
+
+- Does not treat an empty message composer as proof of successful sending.
+- Marks a message as sent only after its outgoing message bubble is visible in the WhatsApp Web conversation.
+- Separates unconfirmed attempts from sent and failed counts in the activity log.
