@@ -53,3 +53,10 @@ Chrome extension for WhatsApp Web bulk messaging.
 - Does not treat an empty message composer as proof of successful sending.
 - Marks a message as sent only after its outgoing message bubble is visible in the WhatsApp Web conversation.
 - Separates unconfirmed attempts from sent and failed counts in the activity log.
+
+
+## Version 1.6.4 (Develop)
+
+- Accepts WhatsApp Web clearing the message composer after clicking Send as a sent indication when the outgoing bubble selector is unavailable.
+- Records a message as unconfirmed, rather than failed, if the composer still contains text and no outgoing message bubble is detected.
+- Clarifies that composer clearing is not proof of recipient delivery or read status.
