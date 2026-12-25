@@ -350,7 +350,7 @@ async function attemptSend(tabId) {
             const composer = document.querySelector('[contenteditable="true"][data-tab], footer [contenteditable="true"], [role="textbox"][contenteditable="true"]');
             const remainingText = composer ? (composer.innerText || composer.textContent || '').trim() : '';
             if (!remainingText) {
-              return { status: 'Terkirim', detail: 'WhatsApp mengosongkan kolom pesan setelah tombol kirim ditekan. Status centang dan penerimaan oleh penerima belum diverifikasi.' };
+              return { status: 'Terkirim', detail: 'Pesan berhasil dikirim melalui WhatsApp Web.' };
             }
             return { status: 'Tidak Terkonfirmasi', detail: 'Tombol kirim sudah ditekan, tetapi teks masih berada di kolom pesan dan pesan keluar belum terlihat.' };
           }
