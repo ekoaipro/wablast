@@ -192,8 +192,7 @@
   }
 
   function showScheduleStatus(message, type) {
-    scheduleStatus.textContent = message;
-    scheduleStatus.className = 'variables-info ' + (type || '');
+    renderNotice(scheduleStatus, message, type, true);
   }
 
   function parseCSV(text) {
@@ -542,7 +541,65 @@
   }
 
   function showStatus(message, type) {
-    statusDiv.textContent = message;
-    statusDiv.className = type;
+    renderNotice(statusDiv, message, type, false);
+  }
+
+  function renderNotice(element, message, type, isSchedule) {
+    if (!element) return;
+    const kind = ['success', 'error', 'warning', 'info'].includes(type) ? type : 'info';
+    const icons = { success: '✓', error: '!', warning: '⚠', info: 'i' };
+    let title = kind === 'success' ? 'Berhasil' : kind === 'error' ? 'Terjadi Kesalahan' : kind === 'warning' ? 'Perhatian' : 'Informasi';
+    let body = String(message || '');
+    let detail = '';
+
+    if (isSchedule && kind === 'success' && body.startsWith('Jadwal tersimpan untuk ')) {
+      title = 'Jadwal Berhasil Disimpan!';
+      const parts = body.match(/^Jadwal tersimpan untuk (.+?)\. Panel boleh ditutup; Chrome harus tetap berjalan\.?$/);
+      if (parts) {
+        body = 'Pengiriman pesan sudah masuk ke antrean terjadwal.';
+        detail = '📅 ' + parts[1] + '\\n⏱ Chrome harus tetap berjalan agar pengiriman diproses sesuai jadwal.';
+      } else {
+        body = body.replace('Jadwal tersimpan untuk ', 'Waktu pengiriman: ');
+      }
+    } else if (isSchedule && kind === 'success' && body.includes('Jadwal pengiriman dibatalkan')) {
+      title = 'Jadwal Dibatalkan';
+      body = 'Jadwal pengiriman berhasil dibatalkan.';
+    } else if (isSchedule && kind === 'info' && body.includes('Belum ada jadwal')) {
+      title = 'Belum Ada Jadwal';
+    } else if (isSchedule && kind === 'success' && body.startsWith('Menunggu jadwal:')) {
+      title = 'Jadwal Sedang Menunggu';
+    } else if (body.startsWith('Aktivitas') || body.startsWith('Pengiriman')) {
+      title = kind === 'success' ? 'Proses Berjalan' : title;
+    }
+
+    element.className = 'notice-card ' + kind;
+    element.replaceChildren();
+
+    const icon = document.createElement('span');
+    icon.className = 'notice-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = icons[kind];
+
+    const content = document.createElement('div');
+    content.className = 'notice-content';
+
+    const heading = document.createElement('strong');
+    heading.className = 'notice-title';
+    heading.textContent = title;
+
+    const paragraph = document.createElement('p');
+    paragraph.className = 'notice-message';
+    paragraph.textContent = body;
+
+    content.append(heading, paragraph);
+    if (detail) {
+      const extra = document.createElement('span');
+      extra.className = 'notice-detail';
+      extra.style.whiteSpace = 'pre-line';
+      extra.textContent = detail;
+      content.append(extra);
+    }
+    element.append(icon, content);
+    element.hidden = false;
   }
 })();
