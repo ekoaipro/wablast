@@ -421,10 +421,10 @@
       });
       const sent = Boolean(result[0] && result[0].result);
       const detail = sent
-        ? 'Pesan terkirim; kolom pesan sudah kosong setelah tombol kirim ditekan.'
+        ? 'Pesan berhasil dikirim ke ' + (contact.name || contact.phone_number) + '. WhatsApp telah menerima tindakan pengiriman.'
         : 'Tombol kirim tidak ditemukan.';
       await addLog(contact, sent ? 'Terkirim' : 'Gagal', detail);
-      showStatus(sent ? 'Pesan terkirim untuk ' + (contact.name || contact.phone_number) : 'Tombol kirim tidak ditemukan untuk ' + (contact.name || contact.phone_number), sent ? 'success' : 'error');
+      showStatus(sent ? 'Pesan berhasil dikirim ke ' + (contact.name || contact.phone_number) + '!' : 'Tombol kirim tidak ditemukan untuk ' + (contact.name || contact.phone_number), sent ? 'success' : 'error');
     } catch (error) {
       await addLog(contact, 'Gagal', error.message);
       showStatus('Gagal memproses ' + (contact.name || contact.phone_number) + ': ' + error.message, 'error');
