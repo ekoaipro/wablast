@@ -183,7 +183,7 @@
         showScheduleStatus('Status terakhir: ' + (schedule.statusLabel || schedule.status) + '.', 'success');
         cancelScheduleButton.style.display = 'none';
       } else {
-        showScheduleStatus('Belum ada jadwal pengiriman.', 'success');
+        showScheduleStatus('Belum ada jadwal pengiriman.', 'info');
         cancelScheduleButton.style.display = 'none';
       }
     } catch (error) {
