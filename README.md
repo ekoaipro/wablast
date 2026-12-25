@@ -1,4 +1,6 @@
-# WA BLAST CRX
+# WABLAST WEB
+
+**Tagline:** Whatsapp Web Bulk Sender
 
 ## Version 1.6.1 (Develop)
 
@@ -16,7 +18,7 @@ Chrome extension for WhatsApp Web bulk messaging.
 ## Version 1.5.7
 
 - Integrates with Eko License Manager at https://ekolicensemanager.vercel.app/.
-- Uses product code `WCRX`, matching the WA BLAST CHROME product in the license dashboard.
+- Uses product code `WCRX`, matching the WABLAST WEB CHROME product in the license dashboard.
 - Accepts EKO1 License Keys issued by the web dashboard.
 - Verifies Ed25519 signatures using the public key endpoint `/api/public-key`.
 - Binds the license to the extension's local Device ID.
@@ -34,10 +36,10 @@ Chrome extension for WhatsApp Web bulk messaging.
 
 ## License activation
 
-1. Open WA BLAST and copy the Device ID.
-2. In Eko License Manager, create a license for product **WA BLAST CHROME (WCRX)** and enter that Device ID.
+1. Open WABLAST WEB and copy the Device ID.
+2. In Eko License Manager, create a license for product **WABLAST WEB CHROME (WCRX)** and enter that Device ID.
 3. Copy the generated License Key.
-4. Paste the key into WA BLAST and click **Aktifkan Lisensi**.
+4. Paste the key into WABLAST WEB and click **Aktifkan Lisensi**.
 5. The first activation requires an internet connection to retrieve the public verification key. After activation, signature and expiry checks are performed locally.
 
 ## Security
@@ -111,3 +113,9 @@ Chrome extension for WhatsApp Web bulk messaging.
 ## Version 1.7.3 (Develop)
 
 - Removes the Company column from exported activity logs and renames Phone Number to WhatsApp Number (Nomor WA).
+
+
+## Version 1.7.4 (Develop)
+
+- Rebrands the extension as **WABLAST WEB** with the tagline **Whatsapp Web Bulk Sender**.
+- Updates the Chrome extension name, side-panel title, visible product labels, and README branding.
