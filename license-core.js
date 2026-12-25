@@ -28,6 +28,20 @@
     return id;
   }
 
+  async function restoreDeviceIdFromLicenseKey(licenseCode) {
+    const code = String(licenseCode || '').trim();
+    if (!code.startsWith('EKO1.')) throw new Error('Format License Key tidak dikenali.');
+    const envelope = JSON.parse(new TextDecoder().decode(decodeBase64Url(code.slice(5))));
+    const restoredId = envelope && envelope.payload && envelope.payload.deviceId;
+    if (typeof restoredId !== 'string' || !/^[A-F0-9]{32}$/i.test(restoredId)) {
+      throw new Error('Device ID pada License Key tidak valid.');
+    }
+    // Device ID hanya dipulihkan dari payload; tanda tangan tetap wajib diverifikasi
+    // sebelum key disimpan atau aplikasi dibuka.
+    await chrome.storage.local.set({ [DEVICE_KEY]: restoredId.toUpperCase() });
+    return restoredId.toUpperCase();
+  }
+
   async function getPublicKey(forceRefresh = false) {
     const cached = await chrome.storage.local.get(PUBLIC_KEY_CACHE);
     if (!forceRefresh && cached[PUBLIC_KEY_CACHE]) return cached[PUBLIC_KEY_CACHE];
@@ -126,6 +140,7 @@
 
   globalThis.WABlastLicense = {
     getDeviceId,
+    restoreDeviceIdFromLicenseKey,
     getPublicKey,
     verifyKey,
     getStatus,
