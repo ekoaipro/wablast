@@ -180,8 +180,17 @@
         showScheduleStatus('Menunggu jadwal: ' + new Date(schedule.scheduleAt).toLocaleString() + '. Chrome harus tetap berjalan.', 'success');
         cancelScheduleButton.style.display = 'block';
       } else if (schedule && schedule.status) {
-        showScheduleStatus('Status terakhir: ' + (schedule.statusLabel || schedule.status) + '.', 'success');
-        cancelScheduleButton.style.display = 'none';
+        const statusMessages = {
+          started: ['Pengiriman terjadwal sedang dimulai.', 'info'],
+          completed: ['Pengiriman terjadwal telah selesai.', 'success'],
+          cancelled: ['Jadwal pengiriman sudah dibatalkan.', 'info'],
+          missed: ['Jadwal terlewat dan tidak dijalankan.', 'warning'],
+          failed: ['Jadwal gagal dijalankan: ' + (schedule.statusLabel || 'terjadi kesalahan') + '.', 'error'],
+          stopped: ['Pengiriman terjadwal dihentikan.', 'warning']
+        };
+        const state = statusMessages[schedule.status] || ['Status jadwal: ' + (schedule.statusLabel || schedule.status) + '.', 'info'];
+        showScheduleStatus(state[0], state[1]);
+        cancelScheduleButton.style.display = ['missed', 'failed'].includes(schedule.status) ? 'block' : 'none';
       } else {
         showScheduleStatus('Belum ada jadwal pengiriman.', 'info');
         cancelScheduleButton.style.display = 'none';
@@ -546,7 +555,9 @@
 
   function renderNotice(element, message, type, isSchedule) {
     if (!element) return;
-    const kind = ['success', 'error', 'warning', 'info'].includes(type) ? type : 'info';
+    let kind = ['success', 'error', 'warning', 'info'].includes(type) ? type : 'info';
+    // Empty schedule is always informational, even if an older background message labels it success.
+    if (isSchedule && /^Belum ada jadwal/i.test(String(message || '').trim())) kind = 'info';
     const icons = { success: '✓', error: '!', warning: '⚠', info: 'i' };
     let title = kind === 'success' ? 'Berhasil' : kind === 'error' ? 'Terjadi Kesalahan' : kind === 'warning' ? 'Perhatian' : 'Informasi';
     let body = String(message || '');
