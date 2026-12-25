@@ -27,9 +27,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   deviceField.value = deviceId;
   const savedKey = await WABlastLicense.getKey();
   if (savedKey) keyField.value = savedKey;
+
   const current = await WABlastLicense.getStatus();
   if (current.valid) {
-    showMessage('Lisensi Lifetime aktif untuk perangkat ini.', 'success');
+    const typeLabel = current.payload.type === 'lifetime'
+      ? 'Lisensi Lifetime aktif.'
+      : 'Lisensi aktif sampai ' + new Date(current.payload.expiresAt).toLocaleDateString('id-ID') + '.';
+    showMessage(typeLabel, 'success');
     loadApp();
   } else {
     gate.hidden = false;
@@ -40,7 +44,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   copyButton.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(deviceId);
-      showMessage('Device ID berhasil disalin. Kirimkan kepada penjual untuk dibuatkan lisensi.', 'success');
+      showMessage('Device ID berhasil disalin. Masukkan ke Eko License Manager saat membuat lisensi.', 'success');
     } catch (_) {
       deviceField.select();
       document.execCommand('copy');
@@ -52,16 +56,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     const key = keyField.value.trim();
     if (!key) return showMessage('Masukkan License Key terlebih dahulu.', 'error');
     activateButton.disabled = true;
+    activateButton.textContent = 'Memeriksa...';
     try {
-      const result = await WABlastLicense.verifyKey(key, deviceId);
+      // Ambil public key resmi dari License Manager pada aktivasi pertama.
+      const publicKey = await WABlastLicense.getPublicKey?.();
+      const result = await WABlastLicense.verifyKey(key, deviceId, { publicKey });
       if (!result.valid) return showMessage(result.reason, 'error');
       await WABlastLicense.saveKey(key);
-      showMessage('Aktivasi berhasil. Lisensi Lifetime sudah aktif.', 'success');
+      const typeLabel = result.payload.type === 'lifetime'
+        ? 'Aktivasi berhasil. Lisensi Lifetime aktif.'
+        : 'Aktivasi berhasil. Lisensi berlaku sampai ' + new Date(result.payload.expiresAt).toLocaleDateString('id-ID') + '.';
+      showMessage(typeLabel, 'success');
       loadApp();
     } catch (error) {
       showMessage(error.message || 'Aktivasi gagal.', 'error');
     } finally {
       activateButton.disabled = false;
+      activateButton.textContent = 'Aktifkan Lisensi';
     }
   });
 });
