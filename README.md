@@ -1,6 +1,11 @@
 # WA BLAST CRX
 
-## Version 1.5.8 (Develop)
+## Version 1.6.0 (Develop)
+
+- Fixes the empty schedule state so “Belum ada jadwal pengiriman” is shown as informational, not as a success.
+- Keeps success styling only for an actually saved or active schedule.
+
+## Version 1.5.8
 
 - Adds modern, animated notification cards for success, error, warning, and information states.
 - Shows scheduled-send confirmation with a clearer title, scheduled time, and Chrome-running reminder.
