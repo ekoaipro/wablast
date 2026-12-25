@@ -76,3 +76,10 @@ Chrome extension for WhatsApp Web bulk messaging.
 ## Version 1.6.7 (Develop)
 
 - Removes redundant activity detail for successful sends; the “Terkirim” status above is sufficient.
+
+
+## Version 1.6.8 (Develop)
+
+- Adds license Device ID recovery from the signed EKO1 License Key during manual reactivation.
+- Allows an existing license key to restore its original device binding after reinstalling the unpacked extension or changing its folder/extension identity, subject to Ed25519 signature verification.
+- Normal updates should still replace files in the same extension folder and use Reload; do not remove the extension.
