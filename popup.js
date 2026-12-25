@@ -550,7 +550,7 @@
   }
 
   async function clearLogs() {
-    if (!confirm('Hapus seluruh log aktivitas WA BLAST?')) return;
+    if (!confirm('Hapus seluruh log aktivitas WABLAST WEB?')) return;
     sendLogs = [];
     await storageSet('waBlastLogs', []);
     renderLogs();
