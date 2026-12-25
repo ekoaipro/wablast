@@ -536,8 +536,8 @@
 
   function exportLogs() {
     if (!sendLogs.length) return showStatus('Belum ada log untuk diekspor.', 'error');
-    const columns = ['Waktu', 'Nama', 'Perusahaan', 'Nomor Telepon', 'Status', 'Keterangan'];
-    const rows = sendLogs.map(item => [item.time, item.name, item.company, item.phone, item.status, item.status === 'Terkirim' ? '' : item.detail]);
+    const columns = ['Waktu', 'Nama', 'Nomor WA', 'Status', 'Keterangan'];
+    const rows = sendLogs.map(item => [item.time, item.name, item.phone, item.status, item.status === 'Terkirim' ? '' : item.detail]);
     const csvCell = value => '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"';
     const csv = '\uFEFF' + [columns, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
