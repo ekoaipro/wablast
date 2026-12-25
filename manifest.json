@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "WA BLAST",
   "short_name": "WA BLAST",
-  "version": "1.6.9",
+  "version": "1.7.0",
   "description": "WA BLAST - WhatsApp bulk messaging with Eko License Manager and modern notifications",
   "permissions": [
     "activeTab",
