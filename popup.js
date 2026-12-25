@@ -430,9 +430,9 @@
       });
       const sent = Boolean(result[0] && result[0].result);
       const detail = sent
-        ? 'Pesan berhasil dikirim ke ' + (contact.name || contact.phone_number) + '. WhatsApp telah menerima tindakan pengiriman.'
-        : 'Tombol kirim tidak ditemukan.';
-      await addLog(contact, sent ? 'Terkirim' : 'Gagal', detail);
+        ? 'Pesan berhasil dikirim ke ' + (contact.name || contact.phone_number) + '. Pesan terlihat pada percakapan WhatsApp.'
+        : 'Pengiriman belum dapat dikonfirmasi.';
+      await addLog(contact, sent ? 'Terkirim' : 'Tidak Terkonfirmasi', detail);
       showStatus(sent ? 'Pesan berhasil dikirim ke ' + (contact.name || contact.phone_number) + '!' : 'Tombol kirim tidak ditemukan untuk ' + (contact.name || contact.phone_number), sent ? 'success' : 'error');
     } catch (error) {
       await addLog(contact, 'Gagal', error.message);
@@ -506,12 +506,12 @@
       acc[item.status] = (acc[item.status] || 0) + 1;
       return acc;
     }, {});
-    logSummary.textContent = 'Total: ' + sendLogs.length + ' | Terkirim: ' + ((counts['Terkirim'] || 0) + (counts['Diproses'] || 0)) + ' | Gagal: ' + (counts['Gagal'] || 0);
+    logSummary.textContent = 'Total: ' + sendLogs.length + ' | Terkirim: ' + (counts['Terkirim'] || 0) + ' | Tidak terkonfirmasi: ' + (counts['Tidak Terkonfirmasi'] || 0) + ' | Gagal: ' + (counts['Gagal'] || 0);
     sendLogs.slice(0, 100).forEach(item => {
       const line = document.createElement('div');
       line.className = 'log-entry';
       const heading = document.createElement('strong');
-      heading.textContent = (item.status === 'Terkirim' ? '✓ ' : '✕ ') + (item.name || item.phone) + ' — ' + item.status;
+      heading.textContent = (item.status === 'Terkirim' ? '✓ ' : item.status === 'Tidak Terkonfirmasi' ? '⚠ ' : '✕ ') + (item.name || item.phone) + ' — ' + item.status;
       const meta = document.createElement('small');
       meta.textContent = new Date(item.time).toLocaleString() + ' · ' + item.phone;
       const detail = document.createElement('div');
