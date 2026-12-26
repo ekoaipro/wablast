@@ -119,3 +119,18 @@ Chrome extension for WhatsApp Web bulk messaging.
 
 - Rebrands the extension as **WABLAST WEB** with the tagline **Whatsapp Web Bulk Sender**.
 - Updates the Chrome extension name, side-panel title, visible product labels, and README branding.
+
+
+## Version 1.7.5 (Develop) — Critical Bug Fix
+
+- Serializes queue, schedule, tab and control actions in the background worker; uses campaign and attempt IDs and rejects overlapping starts.
+- Adds Pause, Resume and Stop controls with persisted progress. Stop cannot undo a click already performed. Interrupted/uncertain attempts are not automatically resent.
+- Fails closed unless the active conversation has a matching numeric title **and** matching personal recipient IDs in the rendered message history, the composer matches the intended message, and a uniquely scoped Send button is available. Unrecognized/opaque DOM identifiers, saved names, empty conversations and changing WhatsApp markup may prevent automated sending; do not bypass the verification.
+- Records Sent only when a new uniquely identified outgoing bubble matches the message in the verified chat. It is not proof of delivery or reading. Missing/uncertain evidence pauses the campaign; inspect the history before continuing.
+- Corrects CSV header/no-header imports, quoting, duplicate numbers and international-format validation. XLSX first-sheet import rejects formulas as contact values and limits file/expanded size. Enter phone numbers as text to avoid spreadsheet rounding.
+- Moves schedule writes to the service worker and does not automatically run overdue/legacy schedules on restart. Legacy running queues stop after update; current queues pause after restart.
+- Protects CSV exports from leading formula markers.
+- Preserves WABLAST WEB branding, WCRX license integration and existing packaging workflow.
+
+Regression tests (no real WhatsApp messages): `node --test tests/regression.cjs`.
+The DOM checks are intentionally conservative and must be validated in a live WhatsApp Web session using a consenting test recipient before a stable release. Chrome alarm timing is best-effort, especially for packed extensions.
