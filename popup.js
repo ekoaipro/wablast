@@ -9,6 +9,17 @@
   const contactData = document.getElementById('contactData');
   const messageInput = document.getElementById('message');
 
+  // Sisipkan variabel pada posisi kursor tanpa menghapus isi template yang sudah ada.
+  document.querySelectorAll('.variable-chip').forEach(button => {
+    button.addEventListener('click', () => {
+      const variable = button.dataset.variable || '';
+      const start = messageInput.selectionStart ?? messageInput.value.length;
+      const end = messageInput.selectionEnd ?? start;
+      messageInput.setRangeText(variable, start, end, 'end');
+      messageInput.focus();
+    });
+  });
+
   const minIntervalInput = document.getElementById('minInterval');
   const maxIntervalInput = document.getElementById('maxInterval');
   const startButton = document.getElementById('startButton');
