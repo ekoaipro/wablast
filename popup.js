@@ -316,9 +316,9 @@
     dynamicVariables.replaceChildren();
     if (!rows.length) return;
     const headers = rows[0];
-    const clean = value => String(value || '').trim().toLowerCase().replace(/[ _-]/g, '');
-    const nameCol = headers.findIndex(v => ['nama', 'name', 'fullname', 'namakontak'].includes(clean(v)));
-    const phoneCol = headers.findIndex(v => ['wa', 'whatsapp', 'nomor', 'telepon', 'phone', 'phonenumber', 'nomortelepon', 'nohp', 'whatsappnumber'].includes(clean(v)));
+    const clean = value => String(value || '').trim().toLowerCase().replace(/[\\s_.-]/g, '');
+    const nameCol = headers.findIndex(v => ['nama', 'name', 'fullname', 'namakontak', 'contactname'].includes(clean(v)));
+    const phoneCol = headers.findIndex(v => ['wa', 'whatsapp', 'nomor', 'nomorwa', 'nowa', 'nomorwhatsapp', 'telepon', 'phone', 'phonenumber', 'nomortelepon', 'nohp', 'hp', 'mobile', 'mobilephone', 'whatsappnumber'].includes(clean(v)));
     if (nameCol < 0 && phoneCol < 0) return;
     headers.forEach((header, index) => {
       const label = String(header || '').trim();
@@ -341,11 +341,11 @@
 
   function normalizeRows(rows) {
     if (!rows.length) return [];
-    const clean = value => String(value || '').trim().toLowerCase().replace(/[ _-]/g, '');
+    const clean = value => String(value || '').trim().toLowerCase().replace(/[\\s_.-]/g, '');
     const first = rows[0].map(clean);
     const find = names => first.findIndex(v => names.includes(v));
-    let nameCol = find(['nama', 'name', 'fullname', 'namakontak']);
-    let phoneCol = find(['wa', 'whatsapp', 'nomor', 'telepon', 'phone', 'phonenumber', 'nomortelepon', 'nohp', 'whatsappnumber']);
+    let nameCol = find(['nama', 'name', 'fullname', 'namakontak', 'contactname']);
+    let phoneCol = find(['wa', 'whatsapp', 'nomor', 'nomorwa', 'nowa', 'nomorwhatsapp', 'telepon', 'phone', 'phonenumber', 'nomortelepon', 'nohp', 'hp', 'mobile', 'mobilephone', 'whatsappnumber']);
     let headers = rows[0];
     let dataRows = rows;
     const hasHeaders = nameCol >= 0 || phoneCol >= 0;
