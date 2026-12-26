@@ -288,7 +288,7 @@ async function processNext() {
     state.waiting = true;
     state.processing = false;
     await chrome.storage.local.set({ [STATE_KEY]: state });
-    const text = state.message.replaceAll('[Name]', contact.name || '').replaceAll('[Company]', contact.company_name || '');
+    const text = renderContactTemplate(state.message, contact);
     const url = 'https://web.whatsapp.com/send?phone=' + encodeURIComponent(digits) + '&text=' + encodeURIComponent(text);
     await chrome.tabs.update(tab.id, { url, active: true });
     notify('Membuka chat ' + (contact.name || digits) + ' (' + (state.index + 1) + '/' + state.contacts.length + ').', 'success');
@@ -317,7 +317,7 @@ async function attemptSend(tabId) {
   try {
     const results = await chrome.scripting.executeScript({
       target: { tabId },
-      args: [state.message.replaceAll('[Name]', contact.name || '').replaceAll('[Company]', contact.company_name || '')],
+      args: [renderContactTemplate(state.message, contact)],
       func: async (caption) => {
         const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
         const visible = element => element && element.getBoundingClientRect().width > 0 && element.getBoundingClientRect().height > 0;
@@ -403,6 +403,16 @@ async function recordLog(contact, status, detail) {
   logs.unshift({ time: new Date().toISOString(), name: contact.name || '', company: contact.company_name || '',
     phone: contact.phone_number || '', status, detail: savedDetail });
   await chrome.storage.local.set({ [LOG_KEY]: logs.slice(0, 5000) });
+}
+
+function renderContactTemplate(template, contact) {
+  let output = String(template || '');
+  output = output.replaceAll('[Name]', contact.name || '').replaceAll('[Company]', contact.company_name || '');
+  const fields = contact.custom_fields && typeof contact.custom_fields === 'object' ? contact.custom_fields : {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (key) output = output.split('[' + key + ']').join(String(value == null ? '' : value));
+  }
+  return output;
 }
 
 function notify(text, status, extra = {}) {
