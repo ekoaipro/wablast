@@ -44,7 +44,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   copyButton.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(deviceId);
-      showMessage('Device ID berhasil disalin. Masukkan ke Eko License Manager saat membuat lisensi.', 'success');
+      showMessage('Device ID berhasil disalin.', 'success');
     } catch (_) {
       deviceField.select();
       document.execCommand('copy');
