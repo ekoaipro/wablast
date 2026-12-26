@@ -406,13 +406,23 @@ async function recordLog(contact, status, detail) {
 }
 
 function renderContactTemplate(template, contact) {
-  let output = String(template || '');
-  output = output.replaceAll('[Nama]', contact.name || '').replaceAll('[Name]', contact.name || '').replaceAll('[WA]', contact.phone_number || '').replaceAll('[Company]', contact.company_name || '');
+  const normalizeKey = value => String(value || '').trim().toLowerCase().replace(/[\\s_.-]/g, '');
+  const values = new Map();
+  const add = (key, value) => values.set(normalizeKey(key), String(value == null ? '' : value));
+  add('Nama', contact.name);
+  add('Name', contact.name);
+  add('WA', contact.phone_number);
+  add('WhatsApp', contact.phone_number);
+  add('Nomor WA', contact.phone_number);
+  add('No WA', contact.phone_number);
+  add('Company', contact.company_name);
+  add('Perusahaan', contact.company_name);
   const fields = contact.custom_fields && typeof contact.custom_fields === 'object' ? contact.custom_fields : {};
-  for (const [key, value] of Object.entries(fields)) {
-    if (key) output = output.split('[' + key + ']').join(String(value == null ? '' : value));
-  }
-  return output;
+  for (const [key, value] of Object.entries(fields)) add(key, value);
+  return String(template || '').replace(/\\[([^\\]]+)\\]/g, (token, key) => {
+    const normalized = normalizeKey(key);
+    return values.has(normalized) ? values.get(normalized) : token;
+  });
 }
 
 function notify(text, status, extra = {}) {
