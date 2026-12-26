@@ -316,7 +316,7 @@
     dynamicVariables.replaceChildren();
     if (!rows.length) return;
     const headers = rows[0];
-    const clean = value => String(value || '').trim().toLowerCase().replace(/[\\s_.-]/g, '');
+    const clean = value => String(value || '').trim().toLowerCase().replace(/[\s_.-]/g, '');
     const nameCol = headers.findIndex(v => ['nama', 'name', 'fullname', 'namakontak', 'contactname'].includes(clean(v)));
     const phoneCol = headers.findIndex(v => ['wa', 'whatsapp', 'nomor', 'nomorwa', 'nowa', 'nomorwhatsapp', 'telepon', 'phone', 'phonenumber', 'nomortelepon', 'nohp', 'hp', 'mobile', 'mobilephone', 'whatsappnumber'].includes(clean(v)));
     if (nameCol < 0 && phoneCol < 0) return;
@@ -341,7 +341,7 @@
 
   function normalizeRows(rows) {
     if (!rows.length) return [];
-    const clean = value => String(value || '').trim().toLowerCase().replace(/[\\s_.-]/g, '');
+    const clean = value => String(value || '').trim().toLowerCase().replace(/[\s_.-]/g, '');
     const first = rows[0].map(clean);
     const find = names => first.findIndex(v => names.includes(v));
     let nameCol = find(['nama', 'name', 'fullname', 'namakontak', 'contactname']);
