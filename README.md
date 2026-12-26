@@ -1,3 +1,10 @@
+## Version 1.8.5 (Develop — Media Build Diagnostics)
+
+- Checks that the panel, background service worker and media script are all version 1.8.5 before starting or scheduling a media campaign. A mixed installation is rejected rather than silently using an older sender.
+- Shows versions near the Start button, plus live stages for opening a chat, reading the file, identifying the target, opening attachments, preview and send confirmation.
+- Media failure logs include the media build and last stage; diagnostics do not store phone numbers, captions or attachment contents.
+- Update in place: stop old queues, close the side panel, copy **all** extracted files into the existing extension folder, reload from chrome://extensions, refresh WhatsApp Web and reopen the panel. Check all three build numbers match before the first test. Do not uninstall the extension.
+
 ## Version 1.8.4 (Develop — Media Chat Readiness Fix)
 
 - Memperbaiki kondisi chat tidak siap saat WhatsApp menghapus parameter nomor tujuan atau menggunakan ID kontak berbeda. Antrean media menunggu tanda draft unik yang berasal dari URL tujuan; tanda ini harus dihapus dan diverifikasi kosong sebelum file dimasukkan. Tanda tidak dikirim oleh extension.

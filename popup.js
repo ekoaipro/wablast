@@ -1,5 +1,7 @@
 (() => {
+  const PANEL_BUILD = '1.8.5';
   const versionLabel = document.getElementById('extensionVersion');
+  const mediaBuildStatus = document.getElementById('mediaBuildStatus');
   if (versionLabel && chrome.runtime && chrome.runtime.getManifest) {
     versionLabel.textContent = `versi ${chrome.runtime.getManifest().version}`;
   }
@@ -20,6 +22,29 @@
   let selectedFile = null;
   let previewUrl = null;
   let creatingCampaign = false;
+  let matchingMediaBuild = false;
+
+  async function checkMediaBuild() {
+    try {
+      const result = await sendBackgroundMessage({ type: 'WA_BLAST_GET_BUILD' });
+      matchingMediaBuild = Boolean(result?.ok && result.manifestVersion === PANEL_BUILD &&
+        result.backgroundBuild === PANEL_BUILD && result.mediaBuild === PANEL_BUILD);
+      mediaBuildStatus.textContent = 'Panel ' + PANEL_BUILD + ' | Background ' + (result?.backgroundBuild || '-') +
+        ' | Media ' + (result?.mediaBuild || '-') + (matchingMediaBuild ? ' ✓ Sinkron' : ' — Tidak sinkron');
+    } catch (_) {
+      matchingMediaBuild = false;
+      mediaBuildStatus.textContent = 'Panel ' + PANEL_BUILD + ' | Background/media lama atau tidak merespons.';
+    }
+    mediaBuildStatus.style.color = matchingMediaBuild ? '#087a3b' : '#b42318';
+    return matchingMediaBuild;
+  }
+
+  async function requireMediaBuild(draft) {
+    if (draft.kind === 'text') return;
+    if (!(await checkMediaBuild())) {
+      throw new Error('Versi background/media belum sinkron. Hentikan antrean, tutup panel, timpa seluruh file extension dan Reload melalui chrome://extensions.');
+    }
+  }
 
   function clearMedia(resetInput = true) {
     selectedFile = null;
@@ -149,6 +174,7 @@
   }
   restoreQueueState();
   restoreScheduleState();
+  checkMediaBuild();
   scheduleButton.addEventListener('click', createSchedule);
   cancelScheduleButton.addEventListener('click', cancelSchedule);
   exportLogsButton.addEventListener('click', exportLogs);
@@ -216,6 +242,7 @@
     let media = null;
     try {
       await WABlastLicense.requireActive();
+      await requireMediaBuild(draft);
       // Simpan jadwal langsung dari panel. Ini menghindari kegagalan message port
       // ketika service worker baru dibangunkan oleh Chrome.
       const stored = await chrome.storage.local.get({
@@ -511,6 +538,11 @@
       syncQueueControls(state);
       if (isSending) {
         const progress = Math.min(Number(state.index || 0), (state.contacts || []).length);
+        const diagnostic = state.media ? (await chrome.storage.local.get('waBlastMediaProgress')).waBlastMediaProgress : null;
+        if (diagnostic && diagnostic.build === PANEL_BUILD) {
+          showStatus('Media ' + diagnostic.index + '/' + diagnostic.total + ': ' + diagnostic.label, 'info');
+          return;
+        }
         showStatus((state.paused ? 'Pengiriman sedang dijeda.' : 'Pengiriman masih berjalan.') + ' Progres: ' + progress + '/' + (state.contacts || []).length + ' kontak.', 'success');
       }
     } catch (error) {
@@ -539,11 +571,12 @@
     creatingCampaign = true;
     let media = null;
     try {
+      await requireMediaBuild(draft);
+      showStatus(draft.kind === 'text' ? 'Menyiapkan antrean teks...' : 'Menyiapkan antrean media... Jangan pindah chat atau tekan Kirim di WhatsApp.', 'info');
       media = await saveMediaForCampaign(draft);
       const response = await sendBackgroundMessage({ type: 'WA_BLAST_START', contacts: campaignContacts, message: draft.caption, media, minDelay, maxDelay });
       if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Tidak ada konfirmasi dari background.');
-      // A very short queue may finish before this response arrives.
-      if (isSending) showStatus(draft.kind === 'text' ? 'Antrean dimulai.' : 'Antrean media dimulai. Jangan membuka chat lain atau menekan tombol Kirim di WhatsApp.', 'info');
+      // Progress is reported by the background; do not overwrite its latest stage.
     } catch (error) {
       syncQueueControls(null);
       showStatus('Tidak dapat memulai pengiriman: ' + error.message, 'error');

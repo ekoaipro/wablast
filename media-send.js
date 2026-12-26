@@ -1,3 +1,4 @@
+globalThis.WABLAST_MEDIA_BUILD = '1.8.5';
 // Serialized by chrome.scripting.executeScript. All dependencies are local.
 async function sendCampaignMedia(media, caption, expectedPhone, marker) {
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -5,8 +6,15 @@ async function sendCampaignMedia(media, caption, expectedPhone, marker) {
     el.getBoundingClientRect().height && getComputedStyle(el).visibility !== 'hidden');
   const normalized = value => String(value || '').replace(/[\u200b\u200e\u200f\ufeff]/g, '').replace(/\s+/g, ' ').trim();
   const valueOf = el => normalized(el?.value ?? el?.innerText ?? el?.textContent);
-  const fail = detail => ({ status: 'Gagal', detail });
-  const uncertain = detail => ({ status: 'Tidak Terkonfirmasi', detail });
+  let currentStage = 'init';
+  const report = async stage => {
+    currentStage = stage;
+    try {
+      await chrome.runtime.sendMessage({ type: 'WA_BLAST_MEDIA_STAGE', marker, build: '1.8.5', stage });
+    } catch (_) { /* Progress is diagnostic only. The independent send guard remains mandatory. */ }
+  };
+  const fail = detail => ({ status: 'Gagal', detail: detail + ' [Media v1.8.5 · ' + currentStage + ']' });
+  const uncertain = detail => ({ status: 'Tidak Terkonfirmasi', detail: detail + ' [Media v1.8.5 · ' + currentStage + ']' });
   const find = (root, selector) => Array.from(root.querySelectorAll(selector)).filter(visible);
   const enabled = el => visible(el) && !el.disabled && el.getAttribute('aria-disabled') !== 'true';
   const sendSelector = '[data-testid="compose-btn-send"],[data-testid="send"],[data-testid="media-send"],[data-icon="send"],[data-icon*="send-filled"],[aria-label="Send" i],[aria-label="Kirim" i]';
@@ -61,6 +69,7 @@ async function sendCampaignMedia(media, caption, expectedPhone, marker) {
   document.addEventListener('pointerdown', touch, true);
   document.addEventListener('keydown', touch, true);
   try {
+    await report('wait-chat');
     const chatComposer = await until(findMarker, 45000);
     if (!chatComposer) return fail(cancelled ? 'Antrean dihentikan sebelum chat siap.' : interrupted
       ? 'Halaman WhatsApp dioperasikan saat chat dibuka. Mulai kembali dan jangan berpindah chat.'
@@ -68,6 +77,7 @@ async function sendCampaignMedia(media, caption, expectedPhone, marker) {
         ? 'Kolom chat terlihat, tetapi penanda tujuan belum muncul. Periksa bahwa nomor aktif dan chat benar-benar terbuka.'
         : 'Kolom pesan WhatsApp belum ditemukan. Pastikan akun terhubung dan nomor valid.');
     if (!(await stillAllowed())) return fail('Antrean dibatalkan sebelum lampiran disiapkan.');
+    await report('chat-ready');
 
     const chatRoot = chatComposer.closest('#main') || chatComposer.closest('[role="main"]');
     const footer = chatComposer.closest('footer,[data-testid="conversation-compose-box"],[data-testid="conversation-compose-box-wrapper"]');
@@ -102,6 +112,7 @@ async function sendCampaignMedia(media, caption, expectedPhone, marker) {
     await wait(300);
     if (valueOf(chatComposer) || findMarker()) return fail('Penanda tujuan tidak berhasil dikosongkan. Lampiran belum dikirim; hapus teks sementara di chat.');
     if (!sameChat()) return fail('Chat berubah sebelum lampiran disiapkan.');
+    await report('draft-cleared');
 
     let file;
     try {
@@ -114,7 +125,7 @@ async function sendCampaignMedia(media, caption, expectedPhone, marker) {
     const beforeIds = new Set(Array.from(beforeOutgoing, el => el.closest('[data-id]')?.getAttribute('data-id')).filter(Boolean));
     const preexisting = new Set(Array.from(document.querySelectorAll(sendSelector)).map(asButton));
     const beforeInputs = new Set(document.querySelectorAll('input[type="file"]'));
-    const attachSelector = '[data-icon="plus-rounded"],[data-icon="clip"],[data-icon="attach-menu-plus"],[data-icon*="attachment"],[data-icon*="attach"],[data-testid="clip"],[title="Attach" i],[title="Lampirkan" i],[aria-label="Attach" i],[aria-label="Lampirkan" i],[aria-label="Lampiran" i]';
+    const attachSelector = '[data-icon="plus-rounded"],[data-icon="clip"],[data-icon="attach-menu-plus"],[data-icon*="attachment"],[data-icon*="attach"],[data-icon*="paperclip"],[data-testid="clip"],[title="Attach" i],[title="Lampirkan" i],[aria-label="Attach" i],[aria-label="Lampirkan" i],[aria-label="Lampiran" i],[aria-label="Attach file" i],[aria-label="Lampirkan file" i]';
     // Some WhatsApp layouts use a div instead of a footer. Search around the
     // marker-verified composer, then within the active chat if needed.
     let attach = null;
@@ -133,7 +144,9 @@ async function sendCampaignMedia(media, caption, expectedPhone, marker) {
     // Reject any already-open media dialog to avoid mixing attachments.
     if (find(document, '[role="dialog"]').length) return fail('Tutup dialog WhatsApp Web sebelum mengirim lampiran.');
     if (!(await stillAllowed())) return fail('Antrean dibatalkan sebelum membuka lampiran.');
-    if (attach) attach.click();
+    await report('attach-menu');
+    if (attach && typeof attach.click === 'function') attach.click();
+    else attach = null;
 
     const matchInput = input => {
       if (input.disabled) return false;
@@ -159,12 +172,14 @@ async function sendCampaignMedia(media, caption, expectedPhone, marker) {
       const transfer = new DataTransfer();
       transfer.items.add(file);
       if (input) {
+        await report('file-picker');
         input.files = transfer.files;
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
       } else if (media.kind === 'image' && visible(chatComposer) && valueOf(chatComposer) === '') {
         // ClipboardEvent carries a local File without modifying the user's
         // system clipboard; WhatsApp may handle it like pasting an image.
+        await report('image-paste');
         chatComposer.focus();
         chatComposer.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: transfer }));
       } else return fail(attach ? 'Pemilih dokumen WhatsApp tidak ditemukan.' : 'Tombol lampiran WhatsApp Web tidak ditemukan.');
@@ -174,6 +189,7 @@ async function sendCampaignMedia(media, caption, expectedPhone, marker) {
     const hasMedia = root => media.kind === 'image'
       ? find(root, 'img[src^="blob:"],img[src^="data:"],canvas,[data-testid*="media-preview"],[data-testid*="image-preview"]').length > 0
       : normalized(root.innerText || root.textContent).includes(media.name);
+    await report('wait-preview');
     const preview = await until(() => {
       if (!sameChat()) return null;
       for (const button of sendButtons()) {
@@ -192,6 +208,7 @@ async function sendCampaignMedia(media, caption, expectedPhone, marker) {
     if (!preview) return fail(cancelled ? 'Antrean dihentikan sebelum file dikirim.' : interrupted ? 'Chat dioperasikan saat lampiran diproses; file belum dikirim.' :
       'File telah dimasukkan, tetapi pratinjau lampiran atau kolom caption WhatsApp belum ditemukan. File belum dikirim.');
 
+    await report('preview-ready');
     if (caption) {
       const editor = preview.editor;
       editor.focus();
@@ -209,12 +226,14 @@ async function sendCampaignMedia(media, caption, expectedPhone, marker) {
       await wait(300);
       if (valueOf(editor) !== normalized(caption)) return fail('Caption tidak dapat dimasukkan dengan benar. File belum dikirim.');
     }
+    await report('ready-send');
     if (!(await stillAllowed()) || !sameChat() || !visible(preview.root) || !hasMedia(preview.root) ||
         !enabled(preview.button) || preexisting.has(preview.button) || footer?.contains(preview.button)) {
       return fail('Pratinjau atau chat berubah, atau antrean dihentikan. File belum dikirim.');
     }
 
     preview.button.click();
+    await report('verify-send');
     const confirmed = await until(() => {
       if (!sameChat()) return null;
       return Array.from(document.querySelectorAll('.message-out')).find(node => {

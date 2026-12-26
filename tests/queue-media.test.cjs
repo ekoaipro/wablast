@@ -18,7 +18,7 @@ const chrome = {
       set: async values => Object.assign(data, copy(values))
     }
   },
-  runtime: { onMessage: event, onStartup: event, onInstalled: event, sendMessage: async () => {} },
+  runtime: { onMessage: event, onStartup: event, onInstalled: event, getManifest: () => ({version:'1.8.5'}), sendMessage: async () => {} },
   alarms: { onAlarm: event, create: async () => {}, clear: async () => {} },
   tabs: { onUpdated: event, query: async () => [{ id: 7 }], get: async () => ({status:'loading'}), update: async (_, change) => calls.navigations.push(change.url) },
   scripting: { executeScript: async args => { calls.scripts.push(args); return [{ result: { status: 'Terkirim' } }]; } }
@@ -31,6 +31,7 @@ const ctx = vm.createContext({
     payload: async meta => ({ ...meta, base64: 'dGVzdA==' }),
     remove: async meta => calls.removed.push(meta.id)
   },
+  WABLAST_MEDIA_BUILD: '1.8.5',
   sendCampaignMedia() {}
 });
 vm.runInContext(fs.readFileSync(path.join(root, 'background.js'), 'utf8'), ctx);
@@ -43,18 +44,27 @@ ctx.mediaCampaign = { ...info, media: { id: 'media-1', kind: 'document', name: '
 ctx.textCampaign = info;
 
 (async () => {
+  const build = run('getBuildInfo()');
+  assert.equal(build.manifestVersion, '1.8.5');
+  assert.equal(build.backgroundBuild, '1.8.5');
+  assert.equal(build.mediaBuild, '1.8.5');
+  ctx.WABLAST_MEDIA_BUILD = '1.8.3';
+  await assert.rejects(run('startQueue(mediaCampaign)'), /Versi file extension tidak sama/);
+  ctx.WABLAST_MEDIA_BUILD = '1.8.5';
   await run('startQueue(mediaCampaign)');
   const mediaURL = new URL(calls.navigations[0]);
   assert.equal(mediaURL.searchParams.get('phone'), '6281234567890');
   const marker = mediaURL.searchParams.get('text');
   assert.match(marker, /^WABLAST-MEDIA-/);
   assert.equal(marker, data.waBlastQueueState.mediaMarker);
+  assert.equal(data.waBlastMediaProgress.stage, 'navigation');
   assert.equal((await run("checkMediaAttempt({marker:'wrong'}, {tab:{id:7}})")).allowed, false);
   await run('attemptSend(7)');
   assert.equal(calls.scripts[0].func, ctx.sendCampaignMedia);
   assert.equal(calls.scripts[0].args[1], 'Halo Budi di Banda Aceh');
   assert.equal(calls.scripts[0].args[2], '6281234567890');
   assert.equal(calls.scripts[0].args[3], marker);
+  assert.equal(data.waBlastMediaProgress.stage, 'inject');
   assert.equal(data.waBlastQueueState.mediaMarker, undefined);
   assert.equal(calls.scripts[0].args[0].name, 'offer.pdf');
   assert.equal(data.waBlastLogs[0].status, 'Terkirim');
@@ -91,7 +101,11 @@ ctx.textCampaign = info;
   ctx.marker = data.waBlastQueueState.mediaMarker;
   assert.equal((await run('checkMediaAttempt({marker}, {tab:{id:7}})')).allowed, true);
   assert.equal((await run('checkMediaAttempt({marker}, {tab:{id:8}})')).allowed, false);
+  assert.equal((await run("reportMediaStage({marker,build:'1.8.5',stage:'wait-chat'}, {tab:{id:7}})")).accepted, true);
+  assert.equal(data.waBlastMediaProgress.stage, 'wait-chat');
+  assert.equal((await run("reportMediaStage({marker,build:'1.8.3',stage:'ready-send'}, {tab:{id:7}})")).accepted, false);
+  assert.equal(data.waBlastMediaProgress.stage, 'wait-chat');
   await run('stopQueue()');
   assert.equal((await run('checkMediaAttempt({marker}, {tab:{id:7}})')).allowed, false);
-  console.log('PASS: immediate media, unique draft marker, text regression, scheduled media, cancel, cleanup, missing file, stop guard');
+  console.log('PASS: immediate media, unique draft marker, text regression, scheduled media, cancel, cleanup, missing file, stop guard, mismatched media build rejection, progress stages');
 })().catch(error => { console.error(error); process.exitCode = 1; });

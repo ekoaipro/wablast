@@ -1,4 +1,6 @@
 importScripts('license-core.js', 'media-store.js', 'media-send.js');
+const BACKGROUND_BUILD = '1.8.5';
+const MEDIA_PROGRESS_KEY = 'waBlastMediaProgress';
 
 // Buka WA BLAST sebagai panel kanan saat ikon extension diklik.
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(error => {
@@ -43,6 +45,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     WA_BLAST_PAUSE: () => pauseQueue(),
     WA_BLAST_RESUME: () => resumeQueue(),
     WA_BLAST_GET_STATE: () => getQueueSnapshot(),
+    WA_BLAST_GET_BUILD: () => getBuildInfo(),
+    WA_BLAST_MEDIA_STAGE: () => reportMediaStage(message, sender),
     WA_BLAST_MEDIA_CHECK: () => checkMediaAttempt(message, sender),
     WA_BLAST_SCHEDULE: () => createScheduledCampaign(message),
     WA_BLAST_CANCEL_SCHEDULE: () => cancelScheduledCampaign(),
@@ -78,9 +82,62 @@ chrome.runtime.onInstalled.addListener(() => {
   recoverScheduledCampaign();
 });
 
+function getBuildInfo() {
+  return {
+    manifestVersion: chrome.runtime.getManifest().version,
+    backgroundBuild: BACKGROUND_BUILD,
+    mediaBuild: globalThis.WABLAST_MEDIA_BUILD || 'lama/tidak terdeteksi'
+  };
+}
+
+function requireMatchingMediaBuild() {
+  const build = getBuildInfo();
+  if (build.manifestVersion !== BACKGROUND_BUILD || build.mediaBuild !== BACKGROUND_BUILD) {
+    throw new Error('Versi file extension tidak sama. Timpa semua isi folder, Reload di chrome://extensions, lalu buka ulang panel.');
+  }
+}
+
+const mediaStages = {
+  navigation: 'Membuka chat tujuan.',
+  loading: 'Memuat file lampiran dari penyimpanan lokal.',
+  inject: 'Menjalankan modul media di WhatsApp Web.',
+  'wait-chat': 'Menunggu penanda chat tujuan.',
+  'chat-ready': 'Chat tujuan sudah terdeteksi.',
+  'draft-cleared': 'Penanda sementara sudah dihapus.',
+  'attach-menu': 'Membuka menu lampiran.',
+  'file-picker': 'Memasukkan file melalui pemilih lampiran.',
+  'image-paste': 'Mencoba memasukkan gambar melalui paste file.',
+  'wait-preview': 'Menunggu pratinjau media dan caption.',
+  'preview-ready': 'Pratinjau media ditemukan.',
+  'ready-send': 'Pratinjau dan caption siap dikirim.',
+  'verify-send': 'Memverifikasi pesan media yang baru dikirim.'
+};
+
+async function publishMediaProgress(stage, state) {
+  if (!mediaStages[stage]) return;
+  const progress = {
+    build: BACKGROUND_BUILD, stage, label: mediaStages[stage],
+    index: Number(state.index || 0) + 1, total: state.contacts.length,
+    time: new Date().toISOString()
+  };
+  // This key intentionally stores no phone, caption, file name or contents.
+  await chrome.storage.local.set({ [MEDIA_PROGRESS_KEY]: progress });
+  notify('Media ' + progress.index + '/' + progress.total + ': ' + progress.label, 'info');
+}
+
+async function reportMediaStage(message, sender) {
+  const state = await getState();
+  if (!state?.running || !state.media || !state.processing ||
+      state.tabId !== sender.tab?.id || state.mediaMarker !== message.marker ||
+      message.build !== BACKGROUND_BUILD || !mediaStages[message.stage]) return { accepted: false };
+  await publishMediaProgress(message.stage, state);
+  return { accepted: true };
+}
+
 async function campaignMedia(message) {
   const media = message.media || null;
   if (media) {
+    requireMatchingMediaBuild();
     await WABlastMedia.get(media);
   } else if (!String(message.message || '').trim()) {
     throw new Error('Isi template pesan atau pilih lampiran terlebih dahulu.');
@@ -365,6 +422,7 @@ async function processNext() {
     await chrome.storage.local.set({ [STATE_KEY]: state });
     const text = renderContactTemplate(state.message, contact);
     const url = 'https://web.whatsapp.com/send?phone=' + encodeURIComponent(digits) + '&text=' + encodeURIComponent(state.media ? state.mediaMarker : text);
+    if (state.media) await publishMediaProgress('navigation', state);
     const updatedTab = await chrome.tabs.update(tab.id, { url, active: true });
     if (state.media) {
       const pending = await getState();
@@ -381,7 +439,7 @@ async function processNext() {
         if (updatedTab?.status === 'complete') attemptSend(tab.id);
       }
     }
-    notify('Membuka chat ' + (contact.name || digits) + ' (' + (state.index + 1) + '/' + state.contacts.length + ').', 'success');
+    if (!state.media) notify('Membuka chat ' + (contact.name || digits) + ' (' + (state.index + 1) + '/' + state.contacts.length + ').', 'success');
   } catch (error) {
     await recordLog(contact, 'Gagal', 'Gagal membuka WhatsApp Web: ' + error.message);
     const latest = await getState();
@@ -420,9 +478,12 @@ async function attemptSendLocked(tabId) {
   let mediaInjectionStarted = false;
   try {
     if (state.media) {
+      requireMatchingMediaBuild();
+      await publishMediaProgress('loading', state);
       const media = await WABlastMedia.payload(state.media);
       const latest = await getState();
       if (!latest || !latest.running || latest.campaignId !== state.campaignId || latest.index !== state.index) return;
+      await publishMediaProgress('inject', state);
       mediaInjectionStarted = true;
       const results = await chrome.scripting.executeScript({
         target: { tabId },
