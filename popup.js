@@ -26,12 +26,9 @@
   let sendLogs = [];
 
   let contacts = [];
-  let queueState = null;
-  let busy = false;
-  const pauseButton = document.getElementById('pauseButton');
-  const resumeButton = document.getElementById('resumeButton');
-  const stopButton = document.getElementById('stopButton');
-  const progress = document.getElementById('queueProgress');
+  let currentIndex = 0;
+  let isSending = false;
+  let sendTimer = null;
   // Hindari pemulihan status awal menimpa tombol jika pengguna sudah menekan Mulai.
   let queueActionStarted = false;
 
@@ -40,10 +37,7 @@
   // Perbarui Log Aktivitas saat service worker menyimpan hasil pengiriman.
   if (chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener((changes, areaName) => {
-      if (areaName !== 'local') return;
-      if (changes.waBlastLogs) loadLogs();
-      if (changes.waBlastQueueState) renderQueue(changes.waBlastQueueState.newValue);
-      if (changes.waBlastScheduledCampaign) renderSchedule(changes.waBlastScheduledCampaign.newValue);
+      if (areaName === 'local' && changes.waBlastLogs) loadLogs();
     });
   }
   restoreQueueState();
@@ -57,14 +51,14 @@
     const file = fileInput.files && fileInput.files[0];
     if (!file) return;
     try {
-      if (file.size > 5 * 1024 * 1024) throw new Error('Ukuran file maksimal 5 MB.');
       const rows = file.name.toLowerCase().endsWith('.csv')
         ? parseCSV(await file.text())
         : await parseXLSX(await file.arrayBuffer());
       const imported = normalizeRows(rows);
       if (!imported.length) throw new Error('Tidak ada kontak valid. Pastikan file memiliki kolom Nama dan WA.');
+      const escapeCell = value => String(value || '');
       contactData.value = [['Nama', 'WA'], ...imported.map(c => [c.name, c.phone_number])]
-        .map(row => row.map(quoteCell).join(',')).join('\n');
+        .map(row => row.map(escapeCell).join(',')).join('\n');
       contacts = imported;
       showStatus(imported.length + ' kontak berhasil dimuat. Periksa data sebelum memulai blast.', 'success');
     } catch (error) {
@@ -74,46 +68,136 @@
     }
   });
   contactData.addEventListener('input', () => {
-    try { contacts = normalizeRows(parseCSV(contactData.value)); }
-    catch (_) { contacts = []; }
+    contacts = normalizeRows(parseCSV(contactData.value));
   });
 
   startButton.addEventListener('click', startSending);
-  pauseButton.addEventListener('click', () => queueCommand('WA_BLAST_PAUSE'));
-  resumeButton.addEventListener('click', () => queueCommand('WA_BLAST_RESUME'));
-  stopButton.addEventListener('click', () => {
-    if (confirm('Hentikan campaign? Pesan yang sudah ditekan Kirim tidak dapat dibatalkan.')) queueCommand('WA_BLAST_STOP');
-  });
 
 
   async function createSchedule() {
+    if (!messageInput.value.trim()) return showScheduleStatus('Isi template pesan terlebih dahulu.', 'error');
+    const scheduledContacts = normalizeRows(parseCSV(contactData.value));
+    if (!scheduledContacts.length) return showScheduleStatus('Import atau tempel data kontak terlebih dahulu.', 'error');
+    const minDelay = Number(minIntervalInput.value);
+    const maxDelay = Number(maxIntervalInput.value);
+    if (!Number.isInteger(minDelay) || !Number.isInteger(maxDelay) || minDelay < 5 || maxDelay > 60 || minDelay > maxDelay) {
+      return showScheduleStatus('Jeda harus 5 sampai 60 detik dan minimum tidak boleh melebihi maksimum.', 'error');
+    }
+    if (!scheduleAtInput.value) return showScheduleStatus('Pilih tanggal dan jam pengiriman.', 'error');
+    const scheduleAt = new Date(scheduleAtInput.value).getTime();
+    if (!Number.isFinite(scheduleAt) || scheduleAt < Date.now() + 60000) {
+      return showScheduleStatus('Pilih waktu minimal 1 menit dari sekarang.', 'error');
+    }
     scheduleButton.disabled = true;
     try {
-      const response = await command({ type: 'WA_BLAST_SCHEDULE', ...readCampaign(), scheduleAt: new Date(scheduleAtInput.value).getTime() });
-      renderSchedule(response.schedule);
-    } catch (error) { showScheduleStatus(error.message, 'error'); }
-    finally { scheduleButton.disabled = false; }
+      // Simpan jadwal langsung dari panel. Ini menghindari kegagalan message port
+      // ketika service worker baru dibangunkan oleh Chrome.
+      const stored = await chrome.storage.local.get({
+        waBlastQueueState: null,
+        waBlastScheduledCampaign: null
+      });
+      if (stored.waBlastQueueState && stored.waBlastQueueState.running) {
+        throw new Error('Masih ada pengiriman aktif. Selesaikan atau hentikan dahulu.');
+      }
+      const previousSchedule = stored.waBlastScheduledCampaign;
+      if (previousSchedule && previousSchedule.status === 'scheduled') {
+        if (Number(previousSchedule.scheduleAt) <= Date.now()) {
+          previousSchedule.status = 'missed';
+          previousSchedule.statusLabel = 'Terlewat - waktu jadwal sudah lewat';
+          previousSchedule.missedAt = Date.now();
+          await chrome.storage.local.set({ waBlastScheduledCampaign: previousSchedule });
+          await chrome.alarms.clear('waBlastScheduledStart');
+        } else {
+          throw new Error('Masih ada jadwal aktif. Batalkan jadwal lama terlebih dahulu.');
+        }
+      }
+      const schedule = {
+        status: 'scheduled',
+        statusLabel: 'Menunggu',
+        scheduleAt,
+        contacts: scheduledContacts,
+        message: messageInput.value,
+        minDelay,
+        maxDelay,
+        createdAt: Date.now()
+      };
+      await chrome.storage.local.set({ waBlastScheduledCampaign: schedule });
+      try {
+        await chrome.alarms.create('waBlastScheduledStart', { when: scheduleAt });
+        await chrome.alarms.create('waBlastScheduleWatchdog', { periodInMinutes: 1 });
+      } catch (alarmError) {
+        await chrome.storage.local.remove('waBlastScheduledCampaign');
+        throw alarmError;
+      }
+      showScheduleStatus('Jadwal tersimpan untuk ' + new Date(scheduleAt).toLocaleString() + '. Panel boleh ditutup; Chrome harus tetap berjalan.', 'success');
+      cancelScheduleButton.style.display = 'block';
+    } catch (error) {
+      showScheduleStatus('Gagal membuat jadwal: ' + error.message, 'error');
+    } finally {
+      scheduleButton.disabled = false;
+    }
   }
+
   async function cancelSchedule() {
     cancelScheduleButton.disabled = true;
-    try { renderSchedule((await command({ type: 'WA_BLAST_CANCEL_SCHEDULE' })).schedule); }
-    catch (error) { showScheduleStatus(error.message, 'error'); }
-    finally { cancelScheduleButton.disabled = false; }
+    try {
+      const stored = await chrome.storage.local.get('waBlastScheduledCampaign');
+      const schedule = stored.waBlastScheduledCampaign;
+      if (!schedule || !['scheduled', 'missed', 'failed'].includes(schedule.status)) {
+        throw new Error('Tidak ada jadwal aktif atau tertinggal untuk dibatalkan.');
+      }
+      await chrome.alarms.clear('waBlastScheduledStart');
+      await chrome.alarms.clear('waBlastScheduleWatchdog');
+      schedule.status = 'cancelled';
+      schedule.statusLabel = 'Dibatalkan';
+      schedule.cancelledAt = Date.now();
+      await chrome.storage.local.set({ waBlastScheduledCampaign: schedule });
+      showScheduleStatus('Jadwal pengiriman dibatalkan.', 'success');
+      cancelScheduleButton.style.display = 'none';
+    } catch (error) {
+      showScheduleStatus('Gagal membatalkan jadwal: ' + error.message, 'error');
+    } finally {
+      cancelScheduleButton.disabled = false;
+    }
   }
+
   async function restoreScheduleState() {
-    try { renderSchedule((await chrome.storage.local.get('waBlastScheduledCampaign')).waBlastScheduledCampaign); }
-    catch (error) { showScheduleStatus(error.message, 'error'); }
-  }
-  function renderSchedule(schedule) {
-    const statuses = {
-      scheduled: ['Jadwal tersimpan untuk ' + (schedule ? new Date(schedule.scheduleAt).toLocaleString() : '') + '. Panel boleh ditutup; Chrome harus tetap berjalan.', 'success'],
-      started: ['Pengiriman terjadwal sedang berjalan.', 'info'], completed: ['Pengiriman terjadwal selesai.', 'success'],
-      cancelled: ['Jadwal dibatalkan.', 'info'], missed: ['Jadwal terlewat.', 'warning'],
-      failed: ['Jadwal gagal: ' + (schedule?.statusLabel || ''), 'error'], stopped: ['Jadwal dihentikan.', 'warning']
-    };
-    const [message, type] = statuses[schedule?.status] || ['Belum ada jadwal pengiriman.', 'info'];
-    showScheduleStatus(message, type);
-    cancelScheduleButton.style.display = ['scheduled','failed','missed'].includes(schedule?.status) ? 'block' : 'none';
+    try {
+      // Baca langsung dari storage agar pemulihan jadwal tidak bergantung pada
+      // message port service worker yang dapat tertutup saat Chrome membangunkannya.
+      const stored = await chrome.storage.local.get('waBlastScheduledCampaign');
+      const schedule = stored.waBlastScheduledCampaign;
+      if (schedule && schedule.status === 'scheduled' && Number(schedule.scheduleAt) <= Date.now()) {
+        schedule.status = 'missed';
+        schedule.statusLabel = 'Terlewat - waktu jadwal sudah lewat';
+        schedule.missedAt = Date.now();
+        await chrome.storage.local.set({ waBlastScheduledCampaign: schedule });
+        await chrome.alarms.clear('waBlastScheduledStart');
+        showScheduleStatus('Jadwal lama terlewat dan tidak berjalan. Batalkan jadwal tersebut atau buat jadwal baru.', 'error');
+        cancelScheduleButton.style.display = 'block';
+      } else if (schedule && schedule.status === 'scheduled') {
+        scheduleAtInput.value = new Date(schedule.scheduleAt - new Date().getTimezoneOffset() * 60000).toISOString().slice(0,16);
+        showScheduleStatus('Jadwal tersimpan untuk ' + new Date(schedule.scheduleAt).toLocaleString() + '. Panel boleh ditutup; Chrome harus tetap berjalan.', 'success');
+        cancelScheduleButton.style.display = 'block';
+      } else if (schedule && schedule.status) {
+        const statusMessages = {
+          started: ['Pengiriman terjadwal sedang dimulai.', 'info'],
+          completed: ['Pengiriman terjadwal telah selesai.', 'success'],
+          cancelled: ['Jadwal pengiriman sudah dibatalkan.', 'info'],
+          missed: ['Jadwal terlewat dan tidak dijalankan.', 'warning'],
+          failed: ['Jadwal gagal dijalankan: ' + (schedule.statusLabel || 'terjadi kesalahan') + '.', 'error'],
+          stopped: ['Pengiriman terjadwal dihentikan.', 'warning']
+        };
+        const state = statusMessages[schedule.status] || ['Status jadwal: ' + (schedule.statusLabel || schedule.status) + '.', 'info'];
+        showScheduleStatus(state[0], state[1]);
+        cancelScheduleButton.style.display = ['missed', 'failed'].includes(schedule.status) ? 'block' : 'none';
+      } else {
+        showScheduleStatus('Belum ada jadwal pengiriman.', 'info');
+        cancelScheduleButton.style.display = 'none';
+      }
+    } catch (error) {
+      showScheduleStatus('Tidak dapat memulihkan jadwal dari penyimpanan: ' + error.message, 'error');
+    }
   }
 
   function showScheduleStatus(message, type) {
@@ -121,16 +205,9 @@
   }
 
   function parseCSV(text) {
-    text = String(text || '').replace(/^\uFEFF/, '');
+    const firstLine = (text.split(/\r?\n/, 1)[0] || '');
     const delimiters = [',', ';', '\t'];
-    const counts = Object.fromEntries(delimiters.map(d => [d, 0]));
-    let inQuote = false;
-    for (const ch of text) {
-      if (ch === '"') inQuote = !inQuote;
-      if (!inQuote && /[\r\n]/.test(ch)) break;
-      if (!inQuote && delimiters.includes(ch)) counts[ch]++;
-    }
-    const delimiter = delimiters.sort((a,b) => counts[b]-counts[a])[0];
+    const delimiter = delimiters.sort((a, b) => firstLine.split(b).length - firstLine.split(a).length)[0];
     const rows = [];
     let row = [], cell = '', quoted = false;
     for (let i = 0; i < text.length; i++) {
@@ -144,7 +221,6 @@
         row = []; cell = '';
       } else cell += ch;
     }
-    if (quoted) throw new Error('CSV memiliki tanda kutip yang tidak ditutup.');
     row.push(cell.trim()); if (row.some(v => v)) rows.push(row);
     return rows;
   }
@@ -160,46 +236,26 @@
     if (eocd < 0) throw new Error('File Excel tidak valid.');
     const count = view.getUint16(eocd + 10, true);
     let offset = view.getUint32(eocd + 16, true);
-    const files = Object.create(null);
-    let expanded = 0;
-    if (count > 2000) throw new Error("File XLSX terlalu kompleks.");
+    const files = {};
     for (let i = 0; i < count; i++) {
-      if (offset + 46 > bytes.length || view.getUint32(offset, true) !== 0x02014b50) throw new Error('Struktur ZIP Excel tidak valid.');
+      if (view.getUint32(offset, true) !== 0x02014b50) break;
       const method = view.getUint16(offset + 10, true);
       const compressedSize = view.getUint32(offset + 20, true);
-      expanded += view.getUint32(offset + 24, true);
-      if (expanded > 30 * 1024 * 1024) throw new Error("Ukuran data XLSX terlalu besar.");
       const nameLen = view.getUint16(offset + 28, true);
       const extraLen = view.getUint16(offset + 30, true);
       const commentLen = view.getUint16(offset + 32, true);
       const localOffset = view.getUint32(offset + 42, true);
       const name = new TextDecoder().decode(bytes.slice(offset + 46, offset + 46 + nameLen));
-      if (localOffset + 30 > bytes.length || view.getUint32(localOffset, true) !== 0x04034b50) throw new Error('Struktur ZIP Excel tidak valid.');
       const localNameLen = view.getUint16(localOffset + 26, true);
       const localExtraLen = view.getUint16(localOffset + 28, true);
       const start = localOffset + 30 + localNameLen + localExtraLen;
-      if (start + compressedSize > bytes.length) throw new Error('File Excel terpotong.');
       const compressed = bytes.slice(start, start + compressedSize);
       let content;
       if (method === 0) content = compressed;
       else if (method === 8) {
         const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-        const reader = stream.getReader();
-        const chunks = []; let length = 0;
-        const expected = view.getUint32(offset + 24, true);
-        try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            length += value.length;
-            if (length > expected || length > 30 * 1024 * 1024) throw new Error('Data XLSX melebihi batas.');
-            chunks.push(value);
-          }
-        } finally { await reader.cancel().catch(() => {}); }
-        content = new Uint8Array(length);
-        let pos = 0; for (const chunk of chunks) { content.set(chunk, pos); pos += chunk.length; }
+        content = new Uint8Array(await new Response(stream).arrayBuffer());
       } else throw new Error('Metode kompresi Excel tidak didukung.');
-      if (content.length !== view.getUint32(offset + 24, true)) throw new Error('Ukuran entri XLSX tidak valid.');
       files[name] = new TextDecoder().decode(content);
       offset += 46 + nameLen + extraLen + commentLen;
     }
@@ -229,11 +285,6 @@
         const inline = cell.getElementsByTagName('is')[0];
         let value = valueNode ? valueNode.textContent : (inline ? Array.from(inline.getElementsByTagName('t')).map(t => t.textContent).join('') : '');
         if (cell.getAttribute('t') === 's') value = shared[Number(value)] || '';
-        if (cell.getElementsByTagName('f').length) value = '';
-        if ((!cell.getAttribute('t') || cell.getAttribute('t') === 'n') && /^[+-]?\d+(?:\.\d+)?[eE][+-]?\d+$/.test(value)) {
-          const number = Number(value);
-          value = Number.isSafeInteger(number) ? String(number) : '';
-        }
         row[index] = value;
       }
       rows.push(row.map(v => v == null ? '' : String(v)));
@@ -241,70 +292,70 @@
     return rows;
   }
 
-  function quoteCell(value) { return '"' + String(value ?? '').replace(/"/g, '""') + '"'; }
   function normalizeRows(rows) {
     if (!rows.length) return [];
     const clean = value => String(value || '').trim().toLowerCase().replace(/[ _-]/g, '');
     const first = rows[0].map(clean);
     const find = names => first.findIndex(v => names.includes(v));
-    let nameCol = find(['nama','name','fullname','namakontak']);
-    let phoneCol = find(['wa','whatsapp','nomor','nomorwa','nomorwhatsapp','telepon','phone','phonenumber','nomortelepon','nohp','whatsappnumber']);
-    const hasHeader = nameCol >= 0 || phoneCol >= 0;
-    if (hasHeader && phoneCol < 0) throw new Error('Kolom Nomor WA tidak ditemukan.');
-    if (!hasHeader) { nameCol = rows[0].length === 1 ? -1 : 0; phoneCol = rows[0].length === 1 ? 0 : 1; }
-    const seen = new Set();
-    const result = [];
-    for (const row of hasHeader ? rows.slice(1) : rows) {
-      const raw = String(row[phoneCol] || '').trim();
-      const phone = raw.replace(/[+ ()-]/g, '');
-      if (!/^\+?[\d ()-]+$/.test(raw) || !/^[1-9]\d{9,14}$/.test(phone))
-        throw new Error('Nomor WA tidak valid. Gunakan format internasional 10–15 digit tanpa awalan 0.');
-      if (seen.has(phone)) continue;
-      seen.add(phone);
-      result.push({ name: String(row[nameCol] || '').trim(), company_name: '', phone_number: phone });
-    }
-    return result;
+    let nameCol = find(['nama', 'name', 'fullname', 'namakontak']);
+    const phoneCol = find(['wa', 'whatsapp', 'nomor', 'telepon', 'phone', 'phonenumber', 'nomortelepon', 'nohp', 'whatsappnumber']);
+    let dataRows = rows;
+    if (nameCol >= 0 || phoneCol >= 0) dataRows = rows.slice(1);
+    else { nameCol = 0; phoneCol = 1; }
+    if (phoneCol < 0) phoneCol = 1;
+    if (nameCol < 0) nameCol = phoneCol === 0 ? 1 : 0;
+    return dataRows.map(row => ({
+      name: String(row[nameCol] || '').trim(),
+      company_name: '',
+      phone_number: String(row[phoneCol] || '').replace(/[^\d+]/g, '')
+    })).filter(c => c.phone_number.replace(/\D/g, '').length >= 8);
   }
-  function readCampaign() {
-    if (!messageInput.value.trim()) throw new Error('Isi template pesan terlebih dahulu.');
-    contacts = normalizeRows(parseCSV(contactData.value));
-    if (!contacts.length) throw new Error('Import atau tempel data kontak terlebih dahulu.');
-    return { contacts, message: messageInput.value, minDelay: Number(minIntervalInput.value), maxDelay: Number(maxIntervalInput.value) };
-  }
-  function renderQueue(state) {
-    queueState = state;
-    const running = Boolean(state?.running);
-    startButton.disabled = running || busy;
-    startButton.textContent = running ? 'Campaign Aktif' : 'Mulai Mengirim';
-    pauseButton.disabled = !running || state.paused || busy;
-    resumeButton.disabled = !running || !state.paused || busy;
-    stopButton.disabled = !running || busy;
-    progress.textContent = state ? (state.paused ? 'Dijeda' : running ? 'Berjalan' : state.phase === 'completed' ? 'Selesai' : 'Dihentikan') + ' · ' + state.index + '/' + state.contacts.length + ' kontak' : 'Belum ada campaign.';
-  }
+
   async function restoreQueueState() {
     try {
-      const stored = await chrome.storage.local.get('waBlastQueueState');
-      if (!queueActionStarted) renderQueue(stored.waBlastQueueState);
-    } catch (error) { showStatus(error.message, 'error'); }
+      const stored = await chrome.storage.local.get({ waBlastQueueState: null });
+      // Pembacaan storage saat popup dibuka bisa selesai setelah Mulai ditekan.
+      // Jangan biarkan hasil lama menonaktifkan tombol Jeda/Stop yang baru aktif.
+      if (queueActionStarted) return;
+      const state = stored.waBlastQueueState || null;
+      isSending = Boolean(state && state.running);
+      startButton.disabled = isSending;
+      startButton.textContent = isSending ? 'Pengiriman Berjalan' : 'Mulai Mengirim';
+      if (isSending) {
+        const progress = Math.min(Number(state.index || 0), (state.contacts || []).length);
+        showStatus((state.paused ? 'Pengiriman sedang dijeda.' : 'Pengiriman masih berjalan.') + ' Progres: ' + progress + '/' + (state.contacts || []).length + ' kontak.', 'success');
+      }
+    } catch (error) {
+      showStatus('Tidak dapat memulihkan status antrean: ' + error.message, 'error');
+    }
   }
-  async function command(message) {
-    const response = await sendBackgroundMessage(message);
-    if (!response?.ok) throw new Error(response?.error || 'Tidak ada konfirmasi dari background.');
-    return response;
-  }
-  async function queueCommand(type, payload = {}) {
-    if (busy) return;
-    queueActionStarted = true; busy = true; renderQueue(queueState);
-    try { renderQueue((await command({ type, ...payload })).state); }
-    catch (error) { showStatus(error.message, 'error'); }
-    finally { busy = false; renderQueue(queueState); }
-  }
+
   function startSending() {
-    try {
-      const campaign = readCampaign();
-      if (confirm('Pastikan setiap penerima mengharapkan pesan ini. Mulai campaign untuk ' + campaign.contacts.length + ' kontak?'))
-        queueCommand('WA_BLAST_START', campaign);
-    } catch (error) { showStatus(error.message, 'error'); }
+    if (!messageInput.value.trim()) return showStatus('Isi template pesan terlebih dahulu.', 'error');
+    contacts = normalizeRows(parseCSV(contactData.value));
+    if (!contacts.length) return showStatus('Import file CSV / Excel atau tempel data kontak terlebih dahulu.', 'error');
+    const minDelay = Number(minIntervalInput.value);
+    const maxDelay = Number(maxIntervalInput.value);
+    if (!Number.isInteger(minDelay) || !Number.isInteger(maxDelay) || minDelay < 5 || maxDelay < 5 || minDelay > 60 || maxDelay > 60) {
+      return showStatus('Jeda harus berupa angka bulat antara 5 sampai 60 detik.', 'error');
+    }
+    if (minDelay > maxDelay) return showStatus('Jeda minimum tidak boleh lebih besar dari jeda maksimum.', 'error');
+    queueActionStarted = true;
+    isSending = true;
+    startButton.disabled = true;
+    startButton.textContent = 'Mengirim...';
+    sendBackgroundMessage({ type: 'WA_BLAST_START', contacts, message: messageInput.value, minDelay, maxDelay })
+      .then(response => {
+        if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Tidak ada konfirmasi dari background.');
+        startButton.disabled = true;
+        startButton.textContent = 'Mengirim...';
+        showStatus('Antrean dimulai. Proses berjalan di latar belakang.', 'success');
+      }).catch(error => {
+        isSending = false;
+        startButton.disabled = false;
+        startButton.textContent = 'Mulai Mengirim';
+        showStatus('Tidak dapat memulai pengiriman: ' + error.message, 'error');
+      });
   }
 
   function sendBackgroundMessage(message) {
@@ -329,10 +380,86 @@
   }
 
   chrome.runtime.onMessage.addListener(message => {
-    if (message?.type === 'WA_BLAST_STATUS') showStatus(message.text, message.status || 'info');
-    if (message?.type === 'WA_BLAST_SCHEDULE_STATUS') showScheduleStatus(message.text, message.status || 'info');
+    if (!message) return;
+    if (message.type === 'WA_BLAST_SCHEDULE_STATUS') {
+      showScheduleStatus(message.text, message.status || 'success');
+      if (message.done || message.cancelled || message.started) cancelScheduleButton.style.display = 'none';
+      return;
+    }
+    if (message.type === 'WA_BLAST_STATUS') {
+      if (message.done && (message.status || 'success') === 'success') {
+        if (statusDiv) {
+          statusDiv.replaceChildren();
+          statusDiv.hidden = true;
+        }
+      } else {
+        showStatus(message.text, message.status || 'success');
+      }
+      if (message.done || message.stopped) {
+        isSending = false;
+        startButton.disabled = false;
+        startButton.textContent = 'Mulai Mengirim';
+      }
+    }
   });
 
+  async function sendNextMessage() {
+    if (!isSending) return;
+    if (currentIndex >= contacts.length) {
+      isSending = false;
+      startButton.textContent = 'Mulai Mengirim';
+      showStatus('Selesai. Memproses ' + contacts.length + ' kontak.', 'success');
+      return;
+    }
+    const contact = contacts[currentIndex];
+    const message = messageInput.value.replaceAll('[Name]', contact.name).replaceAll('[Company]', contact.company_name);
+    try {
+      if (!isValidPhoneNumber(contact.phone_number)) throw new Error('Nomor telepon tidak valid');
+      let tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      let tab = tabs[0];
+      if (!tab || !tab.url || !tab.url.includes('web.whatsapp.com')) {
+        tab = await chrome.tabs.create({ url: 'https://web.whatsapp.com' });
+        await new Promise(resolve => setTimeout(resolve, 8000));
+      }
+      const url = 'https://web.whatsapp.com/send?phone=' + encodeURIComponent(contact.phone_number.replace(/\D/g, '')) + '&text=' + encodeURIComponent(message);
+      await chrome.tabs.update(tab.id, { url });
+      await new Promise(resolve => setTimeout(resolve, 6000));
+      const result = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: async () => {
+          for (let attempt = 0; attempt < 30; attempt++) {
+            const button = document.querySelector('button[aria-label="Send"], button[aria-label="Kirim"]');
+            if (button && !button.disabled) { button.click(); return true; }
+            await new Promise(resolve => setTimeout(resolve, 1000));
+          }
+          return false;
+        }
+      });
+      const sent = Boolean(result[0] && result[0].result);
+      const detail = sent
+        ? 'Pesan berhasil dikirim ke ' + (contact.name || contact.phone_number) + '. Pesan terlihat pada percakapan WhatsApp.'
+        : 'Pengiriman belum dapat dikonfirmasi.';
+      await addLog(contact, sent ? 'Terkirim' : 'Tidak Terkonfirmasi', detail);
+      showStatus(sent ? 'Pesan berhasil dikirim ke ' + (contact.name || contact.phone_number) + '!' : 'Tombol kirim tidak ditemukan untuk ' + (contact.name || contact.phone_number), sent ? 'success' : 'error');
+    } catch (error) {
+      await addLog(contact, 'Gagal', error.message);
+      showStatus('Gagal memproses ' + (contact.name || contact.phone_number) + ': ' + error.message, 'error');
+    }
+    currentIndex++;
+    if (isSending && currentIndex < contacts.length) {
+      const minDelay = Number(minIntervalInput.value);
+      const maxDelay = Number(maxIntervalInput.value);
+      const delaySeconds = Math.floor(Math.random() * (maxDelay - minDelay + 1)) + minDelay;
+      showStatus('Menunggu ' + delaySeconds + ' detik sebelum kontak berikutnya...', 'success');
+      sendTimer = setTimeout(sendNextMessage, delaySeconds * 1000);
+    } else if (isSending) {
+      sendNextMessage();
+    }
+  }
+
+  function isValidPhoneNumber(phone) {
+    return typeof phone === 'string' && phone.replace(/\D/g, '').length >= 10;
+  }
   async function storageGet(key, fallback) {
     if (globalThis.chrome && chrome.storage && chrome.storage.local) {
       const result = await chrome.storage.local.get({ [key]: fallback });
@@ -358,6 +485,25 @@
     } catch (error) {
       showStatus('Tidak dapat membaca log lokal: ' + error.message, 'error');
     }
+  }
+
+  async function addLog(contact, status, detail) {
+    const entry = {
+      time: new Date().toISOString(),
+      name: contact.name || '',
+      company: contact.company_name || '',
+      phone: contact.phone_number || '',
+      status,
+      detail: detail || ''
+    };
+    sendLogs.unshift(entry);
+    sendLogs = sendLogs.slice(0, 5000);
+    try {
+      await storageSet('waBlastLogs', sendLogs);
+    } catch (error) {
+      showStatus('Log gagal disimpan: ' + error.message, 'error');
+    }
+    renderLogs();
   }
 
   function renderLogs() {
@@ -392,7 +538,7 @@
     if (!sendLogs.length) return showStatus('Belum ada log untuk diekspor.', 'error');
     const columns = ['Waktu', 'Nama', 'Nomor WA', 'Status', 'Keterangan'];
     const rows = sendLogs.map(item => [item.time, item.name, item.phone, item.status, item.status === 'Terkirim' ? '' : item.detail]);
-    const csvCell = value => { const raw = String(value ?? ''); return quoteCell(/^[\s]*[=+\-@]/.test(raw) ? "'" + raw : raw); };
+    const csvCell = value => '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"';
     const csv = '\uFEFF' + [columns, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');

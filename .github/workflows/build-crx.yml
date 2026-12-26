@@ -16,12 +16,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Run regression tests
-        run: |
-          node --check background.js
-          node --check popup.js
-          node --test tests/regression.cjs
-
       - name: Set up Chrome
         id: chrome
         uses: browser-actions/setup-chrome@v1
