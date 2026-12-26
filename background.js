@@ -406,7 +406,7 @@ async function recordLog(contact, status, detail) {
 }
 
 function renderContactTemplate(template, contact) {
-  const normalizeKey = value => String(value || '').trim().toLowerCase().replace(/[\\s_.-]/g, '');
+  const normalizeKey = value => String(value || '').trim().toLowerCase().replace(/[\s_.-]/g, '');
   const values = new Map();
   const add = (key, value) => values.set(normalizeKey(key), String(value == null ? '' : value));
   add('Nama', contact.name);
@@ -419,7 +419,7 @@ function renderContactTemplate(template, contact) {
   add('Perusahaan', contact.company_name);
   const fields = contact.custom_fields && typeof contact.custom_fields === 'object' ? contact.custom_fields : {};
   for (const [key, value] of Object.entries(fields)) add(key, value);
-  return String(template || '').replace(/\\[([^\\]]+)\\]/g, (token, key) => {
+  return String(template || '').replace(/\[([^\]]+)\]/g, (token, key) => {
     const normalized = normalizeKey(key);
     return values.has(normalized) ? values.get(normalized) : token;
   });
