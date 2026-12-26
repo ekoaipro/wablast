@@ -1,7 +1,5 @@
 (() => {
-  const PANEL_BUILD = '1.8.5';
   const versionLabel = document.getElementById('extensionVersion');
-  const mediaBuildStatus = document.getElementById('mediaBuildStatus');
   if (versionLabel && chrome.runtime && chrome.runtime.getManifest) {
     versionLabel.textContent = `versi ${chrome.runtime.getManifest().version}`;
   }
@@ -11,121 +9,6 @@
   const contactData = document.getElementById('contactData');
   const messageInput = document.getElementById('message');
   const dynamicVariables = document.getElementById('dynamicVariables');
-  const messageType = document.getElementById('messageType');
-  const mediaFields = document.getElementById('mediaFields');
-  const mediaInput = document.getElementById('mediaFile');
-  const mediaInfo = document.getElementById('mediaInfo');
-  const mediaHelp = document.getElementById('mediaHelp');
-  const mediaPreview = document.getElementById('mediaPreview');
-  const removeMedia = document.getElementById('removeMedia');
-  const messageLabel = document.getElementById('messageLabel');
-  let selectedFile = null;
-  let previewUrl = null;
-  let creatingCampaign = false;
-  let matchingMediaBuild = false;
-
-  async function checkMediaBuild() {
-    try {
-      const result = await sendBackgroundMessage({ type: 'WA_BLAST_GET_BUILD' });
-      matchingMediaBuild = Boolean(result?.ok && result.manifestVersion === PANEL_BUILD &&
-        result.backgroundBuild === PANEL_BUILD && result.mediaBuild === PANEL_BUILD);
-      mediaBuildStatus.textContent = 'Panel ' + PANEL_BUILD + ' | Background ' + (result?.backgroundBuild || '-') +
-        ' | Media ' + (result?.mediaBuild || '-') + (matchingMediaBuild ? ' ✓ Sinkron' : ' — Tidak sinkron');
-    } catch (_) {
-      matchingMediaBuild = false;
-      mediaBuildStatus.textContent = 'Panel ' + PANEL_BUILD + ' | Background/media lama atau tidak merespons.';
-    }
-    mediaBuildStatus.style.color = matchingMediaBuild ? '#087a3b' : '#b42318';
-    return matchingMediaBuild;
-  }
-
-  async function requireMediaBuild(draft) {
-    if (draft.kind === 'text') return;
-    if (!(await checkMediaBuild())) {
-      throw new Error('Versi background/media belum sinkron. Hentikan antrean, tutup panel, timpa seluruh file extension dan Reload melalui chrome://extensions.');
-    }
-  }
-
-  function clearMedia(resetInput = true) {
-    selectedFile = null;
-    if (resetInput !== false) mediaInput.value = '';
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    previewUrl = null;
-    mediaPreview.removeAttribute('src');
-    mediaPreview.hidden = true;
-    removeMedia.hidden = true;
-    mediaInfo.textContent = 'Belum ada file dipilih.';
-  }
-
-  function updateMediaMode() {
-    clearMedia();
-    const kind = messageType.value;
-    mediaFields.hidden = kind === 'text';
-    messageLabel.textContent = kind === 'text' ? 'Template Pesan' : 'Caption (opsional)';
-    messageInput.placeholder = kind === 'text' ? 'Halo [Nama], kami ingin menawarkan layanan.' : 'Halo [Nama], berikut lampirannya.';
-    mediaInput.accept = kind === 'image' ? '.jpg,.jpeg,.png,.webp' : '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv';
-    mediaHelp.textContent = (kind === 'image' ? 'JPG, PNG, WEBP' : 'PDF, Word, Excel, PowerPoint, TXT, CSV') + ' • Maks. 10 MB';
-  }
-  messageType.addEventListener('change', updateMediaMode);
-  removeMedia.addEventListener('click', clearMedia);
-  mediaInput.addEventListener('change', () => {
-    const file = mediaInput.files && mediaInput.files[0];
-    clearMedia(false);
-    if (!file) return;
-    try {
-      const metadata = WABlastMedia.describe(file, messageType.value);
-      selectedFile = file;
-      mediaInfo.textContent = metadata.name + ' (' + (metadata.size / 1024 / 1024).toFixed(2) + ' MB)';
-      removeMedia.hidden = false;
-      if (metadata.kind === 'image') {
-        previewUrl = URL.createObjectURL(file);
-        mediaPreview.src = previewUrl;
-        mediaPreview.hidden = false;
-      }
-    } catch (error) {
-      mediaInput.value = '';
-      mediaInfo.textContent = error.message;
-      showStatus(error.message, 'error');
-    }
-  });
-  updateMediaMode();
-
-  function validateMessage() {
-    if (messageType.value === 'text') {
-      if (!messageInput.value.trim()) return 'Isi template pesan terlebih dahulu.';
-    } else {
-      try { WABlastMedia.describe(selectedFile, messageType.value); }
-      catch (error) { return error.message; }
-    }
-    return '';
-  }
-
-  function captureDraft() {
-    return { kind: messageType.value, file: selectedFile, caption: messageInput.value };
-  }
-
-  async function saveMediaForCampaign(draft) {
-    return draft.kind === 'text' ? null : WABlastMedia.save(draft.file, draft.kind);
-  }
-
-  async function releaseMediaUnlessInUse(media) {
-    if (!media) return;
-    try {
-      const stored = await chrome.storage.local.get(['waBlastQueueState', 'waBlastScheduledCampaign']);
-      if (stored.waBlastQueueState?.media?.id !== media.id && stored.waBlastScheduledCampaign?.media?.id !== media.id) {
-        await WABlastMedia.remove(media);
-      }
-    } catch (error) { console.warn('Pembersihan lampiran gagal:', error); }
-  }
-
-  async function removeScheduledMedia(schedule) {
-    if (schedule.media) {
-      const media = schedule.media;
-      delete schedule.media;
-      await chrome.storage.local.set({ waBlastScheduledCampaign: schedule });
-      await releaseMediaUnlessInUse(media);
-    }
-  }
 
   // Sisipkan variabel pada posisi kursor tanpa menghapus isi template yang sudah ada.
   document.querySelectorAll('.variable-chip').forEach(button => {
@@ -141,7 +24,6 @@
   const minIntervalInput = document.getElementById('minInterval');
   const maxIntervalInput = document.getElementById('maxInterval');
   const startButton = document.getElementById('startButton');
-  const stopButton = document.getElementById('stopButton');
   const statusDiv = document.getElementById('status');
   const logList = document.getElementById('logList');
   const exportLogsButton = document.getElementById('exportLogs');
@@ -167,14 +49,11 @@
   // Perbarui Log Aktivitas saat service worker menyimpan hasil pengiriman.
   if (chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener((changes, areaName) => {
-      if (areaName !== 'local') return;
-      if (changes.waBlastLogs) loadLogs();
-      if (changes.waBlastQueueState) syncQueueControls(changes.waBlastQueueState.newValue);
+      if (areaName === 'local' && changes.waBlastLogs) loadLogs();
     });
   }
   restoreQueueState();
   restoreScheduleState();
-  checkMediaBuild();
   scheduleButton.addEventListener('click', createSchedule);
   cancelScheduleButton.addEventListener('click', cancelSchedule);
   exportLogsButton.addEventListener('click', exportLogs);
@@ -207,23 +86,10 @@
   });
 
   startButton.addEventListener('click', startSending);
-  stopButton.addEventListener('click', async () => {
-    stopButton.disabled = true;
-    try {
-      const response = await sendBackgroundMessage({ type: 'WA_BLAST_STOP' });
-      if (!response?.ok) throw new Error(response?.error || 'Background tidak mengonfirmasi Stop.');
-      syncQueueControls(null);
-      showStatus('Pengiriman dihentikan. Jika file sudah diklik Kirim, periksa chat sebelum mengulang.', 'info');
-    } catch (error) {
-      showStatus('Gagal menghentikan pengiriman: ' + error.message, 'error');
-    } finally { stopButton.disabled = false; }
-  });
 
 
   async function createSchedule() {
-    if (creatingCampaign) return;
-    const messageError = validateMessage();
-    if (messageError) return showScheduleStatus(messageError, 'error');
+    if (!messageInput.value.trim()) return showScheduleStatus('Isi template pesan terlebih dahulu.', 'error');
     const scheduledContacts = normalizeRows(parseCSV(contactData.value));
     if (!scheduledContacts.length) return showScheduleStatus('Import atau tempel data kontak terlebih dahulu.', 'error');
     const minDelay = Number(minIntervalInput.value);
@@ -236,13 +102,8 @@
     if (!Number.isFinite(scheduleAt) || scheduleAt < Date.now() + 60000) {
       return showScheduleStatus('Pilih waktu minimal 1 menit dari sekarang.', 'error');
     }
-    const draft = captureDraft();
-    creatingCampaign = true;
     scheduleButton.disabled = true;
-    let media = null;
     try {
-      await WABlastLicense.requireActive();
-      await requireMediaBuild(draft);
       // Simpan jadwal langsung dari panel. Ini menghindari kegagalan message port
       // ketika service worker baru dibangunkan oleh Chrome.
       const stored = await chrome.storage.local.get({
@@ -260,19 +121,16 @@
           previousSchedule.missedAt = Date.now();
           await chrome.storage.local.set({ waBlastScheduledCampaign: previousSchedule });
           await chrome.alarms.clear('waBlastScheduledStart');
-          await removeScheduledMedia(previousSchedule);
         } else {
           throw new Error('Masih ada jadwal aktif. Batalkan jadwal lama terlebih dahulu.');
         }
       }
-      media = await saveMediaForCampaign(draft);
       const schedule = {
         status: 'scheduled',
         statusLabel: 'Menunggu',
         scheduleAt,
         contacts: scheduledContacts,
-        message: draft.caption,
-        media,
+        message: messageInput.value,
         minDelay,
         maxDelay,
         createdAt: Date.now()
@@ -290,8 +148,6 @@
     } catch (error) {
       showScheduleStatus('Gagal membuat jadwal: ' + error.message, 'error');
     } finally {
-      await releaseMediaUnlessInUse(media);
-      creatingCampaign = false;
       scheduleButton.disabled = false;
     }
   }
@@ -310,7 +166,6 @@
       schedule.statusLabel = 'Dibatalkan';
       schedule.cancelledAt = Date.now();
       await chrome.storage.local.set({ waBlastScheduledCampaign: schedule });
-      await removeScheduledMedia(schedule);
       showScheduleStatus('Jadwal pengiriman dibatalkan.', 'success');
       cancelScheduleButton.style.display = 'none';
     } catch (error) {
@@ -332,7 +187,6 @@
         schedule.missedAt = Date.now();
         await chrome.storage.local.set({ waBlastScheduledCampaign: schedule });
         await chrome.alarms.clear('waBlastScheduledStart');
-        await removeScheduledMedia(schedule);
         showScheduleStatus('Jadwal lama terlewat dan tidak berjalan. Batalkan jadwal tersebut atau buat jadwal baru.', 'error');
         cancelScheduleButton.style.display = 'block';
       } else if (schedule && schedule.status === 'scheduled') {
@@ -521,13 +375,6 @@
     }).filter(c => c.phone_number.replace(/\D/g, '').length >= 8);
   }
 
-  function syncQueueControls(state) {
-    isSending = Boolean(state?.running);
-    startButton.disabled = isSending || creatingCampaign;
-    startButton.textContent = isSending ? (state.paused ? 'Pengiriman Dijeda' : 'Mengirim...') : 'Mulai Mengirim';
-    stopButton.hidden = !isSending;
-  }
-
   async function restoreQueueState() {
     try {
       const stored = await chrome.storage.local.get({ waBlastQueueState: null });
@@ -535,14 +382,11 @@
       // Jangan biarkan hasil lama menonaktifkan tombol Jeda/Stop yang baru aktif.
       if (queueActionStarted) return;
       const state = stored.waBlastQueueState || null;
-      syncQueueControls(state);
+      isSending = Boolean(state && state.running);
+      startButton.disabled = isSending;
+      startButton.textContent = isSending ? 'Pengiriman Berjalan' : 'Mulai Mengirim';
       if (isSending) {
         const progress = Math.min(Number(state.index || 0), (state.contacts || []).length);
-        const diagnostic = state.media ? (await chrome.storage.local.get('waBlastMediaProgress')).waBlastMediaProgress : null;
-        if (diagnostic && diagnostic.build === PANEL_BUILD) {
-          showStatus('Media ' + diagnostic.index + '/' + diagnostic.total + ': ' + diagnostic.label, 'info');
-          return;
-        }
         showStatus((state.paused ? 'Pengiriman sedang dijeda.' : 'Pengiriman masih berjalan.') + ' Progres: ' + progress + '/' + (state.contacts || []).length + ' kontak.', 'success');
       }
     } catch (error) {
@@ -550,10 +394,8 @@
     }
   }
 
-  async function startSending() {
-    if (creatingCampaign) return;
-    const messageError = validateMessage();
-    if (messageError) return showStatus(messageError, 'error');
+  function startSending() {
+    if (!messageInput.value.trim()) return showStatus('Isi template pesan terlebih dahulu.', 'error');
     contacts = normalizeRows(parseCSV(contactData.value));
     if (!contacts.length) return showStatus('Import file CSV / Excel atau tempel data kontak terlebih dahulu.', 'error');
     const minDelay = Number(minIntervalInput.value);
@@ -566,25 +408,18 @@
     isSending = true;
     startButton.disabled = true;
     startButton.textContent = 'Mengirim...';
-    const draft = captureDraft();
-    const campaignContacts = contacts;
-    creatingCampaign = true;
-    let media = null;
-    try {
-      await requireMediaBuild(draft);
-      showStatus(draft.kind === 'text' ? 'Menyiapkan antrean teks...' : 'Menyiapkan antrean media... Jangan pindah chat atau tekan Kirim di WhatsApp.', 'info');
-      media = await saveMediaForCampaign(draft);
-      const response = await sendBackgroundMessage({ type: 'WA_BLAST_START', contacts: campaignContacts, message: draft.caption, media, minDelay, maxDelay });
-      if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Tidak ada konfirmasi dari background.');
-      // Progress is reported by the background; do not overwrite its latest stage.
-    } catch (error) {
-      syncQueueControls(null);
-      showStatus('Tidak dapat memulai pengiriman: ' + error.message, 'error');
-    } finally {
-      await releaseMediaUnlessInUse(media);
-      creatingCampaign = false;
-      if (!isSending) startButton.disabled = false;
-    }
+    sendBackgroundMessage({ type: 'WA_BLAST_START', contacts, message: messageInput.value, minDelay, maxDelay })
+      .then(response => {
+        if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Tidak ada konfirmasi dari background.');
+        startButton.disabled = true;
+        startButton.textContent = 'Mengirim...';
+        showStatus('Antrean dimulai. Proses berjalan di latar belakang.', 'success');
+      }).catch(error => {
+        isSending = false;
+        startButton.disabled = false;
+        startButton.textContent = 'Mulai Mengirim';
+        showStatus('Tidak dapat memulai pengiriman: ' + error.message, 'error');
+      });
   }
 
   function sendBackgroundMessage(message) {
@@ -616,8 +451,19 @@
       return;
     }
     if (message.type === 'WA_BLAST_STATUS') {
-      showStatus(message.text, message.done ? 'info' : (message.status || 'success'));
-      if (message.done || message.stopped) syncQueueControls(null);
+      if (message.done && (message.status || 'success') === 'success') {
+        if (statusDiv) {
+          statusDiv.replaceChildren();
+          statusDiv.hidden = true;
+        }
+      } else {
+        showStatus(message.text, message.status || 'success');
+      }
+      if (message.done || message.stopped) {
+        isSending = false;
+        startButton.disabled = false;
+        startButton.textContent = 'Mulai Mengirim';
+      }
     }
   });
 
@@ -840,4 +686,3 @@
     element.hidden = false;
   }
 })();
-

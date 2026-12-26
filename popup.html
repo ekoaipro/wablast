@@ -13,13 +13,8 @@
     .brand small { display:block; margin-top:3px; color:#668273; font-size:10px; letter-spacing:.5px; text-transform:uppercase; }
     .form-group { margin-bottom: 15px; }
     label { display: block; margin-bottom: 6px; font-weight: bold; }
-    input, textarea, select { width: 100%; padding: 8px; margin-bottom: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; font: inherit; }
+    input, textarea { width: 100%; padding: 8px; margin-bottom: 8px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; font: inherit; }
     textarea { resize: vertical; }
-    .media-panel { margin: 0 0 15px; border: 1px solid #cfe8d7; border-radius: 8px; padding: 12px; background: #fff; }
-    .media-panel [hidden] { display: none !important; }
-    .media-info { font-size: 12px; color: #536f60; overflow-wrap: anywhere; margin: 5px 0 8px; }
-    .media-preview { width: 100%; max-height: 150px; object-fit: contain; border-radius: 6px; background: #f3f7f4; margin-bottom: 8px; }
-    #removeMedia { background: #e8f7ed; color: #087a3b; border: 1px solid #9bd9b2; padding: 7px; font-size: 12px; }
     button { background: #12a84e; color: white; padding: 10px 15px; border: 0; border-radius: 4px; cursor: pointer; width: 100%; font-weight: bold; }
     button:hover { background: #087a3b; }
     #status { margin-top: 10px; padding: 10px; border-radius: 4px; font-size: 12px; }
@@ -113,25 +108,8 @@
     <textarea id="contactData" rows="6" placeholder="Nama,WA&#10;Budi,6281234567890"></textarea>
     <div class="variables-info">Data yang ditempel di sini juga dapat digunakan langsung sebagai sumber blast. Kolom tambahan pada baris header otomatis tersedia sebagai variabel.</div>
   </div>
-  <section class="media-panel">
-    <label for="messageType">Jenis pesan</label>
-    <select id="messageType">
-      <option value="text">Teks</option>
-      <option value="image">Gambar + caption</option>
-      <option value="document">Dokumen + caption</option>
-    </select>
-    <div id="mediaFields" hidden>
-      <label for="mediaFile">Pilih lampiran</label>
-      <input id="mediaFile" type="file" aria-describedby="mediaHelp mediaInfo">
-      <div id="mediaHelp" class="variables-info"></div>
-      <div id="mediaInfo" class="media-info" role="status" aria-live="polite">Belum ada file dipilih.</div>
-      <img id="mediaPreview" class="media-preview" alt="Pratinjau gambar" hidden>
-      <button id="removeMedia" type="button" hidden>Hapus lampiran</button>
-      <div class="variables-info">Satu lampiran per campaign. Jangan mengoperasikan chat WhatsApp saat pengiriman media berjalan. File hanya disimpan lokal.</div>
-    </div>
-  </section>
   <div class="form-group">
-    <label id="messageLabel" for="message">Template Pesan</label>
+    <label for="message">Template Pesan</label>
     <div class="variables-info">Variabel tersedia: <button class="variable-chip" type="button" data-variable="[Nama]" aria-label="Sisipkan variabel Nama">[Nama]</button> <button class="variable-chip" type="button" data-variable="[WA]" aria-label="Sisipkan variabel WA">[WA]</button> <span id="dynamicVariables"></span></div>
     <textarea id="message" rows="4" placeholder="Halo [Nama], kami ingin menawarkan layanan."></textarea>
   </div>
@@ -143,10 +121,7 @@
     </div>
     <div class="variables-info">WABLAST WEB memilih jeda secara acak antara 5 sampai 60 detik setelah setiap pesan.</div>
   </div>
-  <div id="mediaBuildStatus" class="variables-info" role="status" aria-live="polite" style="margin-bottom:8px;">Memeriksa versi modul...</div>
   <button id="startButton" type="button">Mulai Mengirim</button>
-  <button id="stopButton" type="button" style="margin-top:7px;background:#b42318;" hidden>Hentikan Pengiriman</button>
-  <div id="status" class="notice-card info" role="status" aria-live="polite" hidden></div>
 
   <section class="schedule-panel" style="border:1px solid #cfe8d7; border-radius:8px; padding:12px; margin:16px 0;">
     <h3 style="margin:0 0 10px; color:#087a3b;">Jadwal Pengiriman</h3>
@@ -165,15 +140,14 @@
     <div id="logSummary">Total: 0 | Diproses: 0 | Gagal: 0</div>
     <div id="logList" aria-live="polite"></div>
   </section>
+  <div id="status" class="notice-card info" role="status" aria-live="polite" hidden></div>
   <footer class="support-actions" aria-label="Bantuan dan permintaan fitur">
     <a href="https://wa.me/6281228080210?text=Halo%2C%20saya%20membutuhkan%20bantuan%20WA%20BLAST." target="_blank" rel="noopener noreferrer">Support</a>
     <a class="custom" href="https://wa.me/6281228080210?text=Halo%2C%20saya%20ingin%20request%20custom%20fitur%20WA%20BLAST." target="_blank" rel="noopener noreferrer">Request Custom</a>
   </footer>
   <div class="version-info">WABLAST WEB <span id="extensionVersion">versi --</span></div>
   </div>
-  <script src="media-store.js"></script>
   <script src="license-core.js"></script>
   <script src="license-ui.js"></script>
 </body>
 </html>
-

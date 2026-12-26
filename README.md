@@ -1,28 +1,3 @@
-## Version 1.8.5 (Develop — Media Build Diagnostics)
-
-- Checks that the panel, background service worker and media script are all version 1.8.5 before starting or scheduling a media campaign. A mixed installation is rejected rather than silently using an older sender.
-- Shows versions near the Start button, plus live stages for opening a chat, reading the file, identifying the target, opening attachments, preview and send confirmation.
-- Media failure logs include the media build and last stage; diagnostics do not store phone numbers, captions or attachment contents.
-- Update in place: stop old queues, close the side panel, copy **all** extracted files into the existing extension folder, reload from chrome://extensions, refresh WhatsApp Web and reopen the panel. Check all three build numbers match before the first test. Do not uninstall the extension.
-
-## Version 1.8.4 (Develop — Media Chat Readiness Fix)
-
-- Memperbaiki kondisi chat tidak siap saat WhatsApp menghapus parameter nomor tujuan atau menggunakan ID kontak berbeda. Antrean media menunggu tanda draft unik yang berasal dari URL tujuan; tanda ini harus dihapus dan diverifikasi kosong sebelum file dimasukkan. Tanda tidak dikirim oleh extension.
-- Deteksi tombol lampiran dan kolom pesan lebih fleksibel, termasuk layout tanpa footer; pilihan gambar juga dapat menggunakan event paste file lokal jika input gambar tidak ditemukan.
-- Status proses ada tepat di bawah tombol Mulai; tombol Hentikan tersedia selama antrean aktif dan diperiksa kembali sebelum media dikirim.
-- Uji ulang dengan nomor sendiri, jangan berpindah chat atau menekan Kirim di WhatsApp saat proses berjalan. Jika proses gagal dan tanda sementara masih terlihat di draft, hapus tanda tersebut. Jangan klik Kirim untuk tanda tersebut.
-- Catatan: selector WhatsApp Web dapat berubah. Media yang tidak terkonfirmasi tidak otomatis dikirim ulang.
-
-## Version 1.8.3 (Develop — Media Support)
-
-- Tambah pilihan pesan Teks, Gambar + caption, serta Dokumen + caption.
-- Satu file lokal per campaign: JPG/JPEG, PNG, WEBP, PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT dan CSV; ukuran 1 byte–10 MiB.
-- Caption opsional memakai variabel yang sama seperti template teks, termasuk [Nama], [WA] dan kolom CSV/Excel lainnya.
-- Mendukung jadwal: file disimpan di IndexedDB extension, sehingga penutupan side panel tidak menghapus lampiran. Lampiran dihapus setelah campaign selesai atau dibatalkan.
-- Tidak mengirim caption sebagai pesan teks terpisah. Jika preview atau editor caption WhatsApp Web tidak dapat dikenali, pengiriman gagal dengan keterangan; setelah klik Send, status tidak terkonfirmasi jika gelembung media baru tidak terlihat. Status Terkirim bukan bukti penerimaan atau dibaca.
-- Jalankan hanya untuk penerima yang telah menyetujui pesan. Selalu uji pada nomor Anda sendiri terlebih dahulu; tampilan WhatsApp Web dapat berubah dan memerlukan pembaruan selector.
-- Untuk memperbarui extension, salin file ke folder instalasi yang sama dan pilih Reload di chrome://extensions; jangan uninstall agar lisensi dan data terjaga.
-
 ## Version 1.8.0 (Stable)
 
 - Stabilizes contact-header detection for `WA`, `No WA`, `No. WA`, `Nomor WA`, `Nomor WhatsApp`, `Phone`, and common mobile-number column names.
@@ -152,4 +127,3 @@ Chrome extension for WhatsApp Web bulk messaging.
 
 - Rebrands the extension as **WABLAST WEB** with the tagline **Whatsapp Web Bulk Sender**.
 - Updates the Chrome extension name, side-panel title, visible product labels, and README branding.
-
