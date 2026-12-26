@@ -127,7 +127,7 @@
       <div id="mediaInfo" class="media-info" role="status" aria-live="polite">Belum ada file dipilih.</div>
       <img id="mediaPreview" class="media-preview" alt="Pratinjau gambar" hidden>
       <button id="removeMedia" type="button" hidden>Hapus lampiran</button>
-      <div class="variables-info">Satu lampiran per campaign. File hanya disimpan lokal untuk proses pengiriman atau jadwal.</div>
+      <div class="variables-info">Satu lampiran per campaign. Jangan mengoperasikan chat WhatsApp saat pengiriman media berjalan. File hanya disimpan lokal.</div>
     </div>
   </section>
   <div class="form-group">
@@ -144,6 +144,8 @@
     <div class="variables-info">WABLAST WEB memilih jeda secara acak antara 5 sampai 60 detik setelah setiap pesan.</div>
   </div>
   <button id="startButton" type="button">Mulai Mengirim</button>
+  <button id="stopButton" type="button" style="margin-top:7px;background:#b42318;" hidden>Hentikan Pengiriman</button>
+  <div id="status" class="notice-card info" role="status" aria-live="polite" hidden></div>
 
   <section class="schedule-panel" style="border:1px solid #cfe8d7; border-radius:8px; padding:12px; margin:16px 0;">
     <h3 style="margin:0 0 10px; color:#087a3b;">Jadwal Pengiriman</h3>
@@ -162,7 +164,6 @@
     <div id="logSummary">Total: 0 | Diproses: 0 | Gagal: 0</div>
     <div id="logList" aria-live="polite"></div>
   </section>
-  <div id="status" class="notice-card info" role="status" aria-live="polite" hidden></div>
   <footer class="support-actions" aria-label="Bantuan dan permintaan fitur">
     <a href="https://wa.me/6281228080210?text=Halo%2C%20saya%20membutuhkan%20bantuan%20WA%20BLAST." target="_blank" rel="noopener noreferrer">Support</a>
     <a class="custom" href="https://wa.me/6281228080210?text=Halo%2C%20saya%20ingin%20request%20custom%20fitur%20WA%20BLAST." target="_blank" rel="noopener noreferrer">Request Custom</a>

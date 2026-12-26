@@ -116,6 +116,7 @@
   const minIntervalInput = document.getElementById('minInterval');
   const maxIntervalInput = document.getElementById('maxInterval');
   const startButton = document.getElementById('startButton');
+  const stopButton = document.getElementById('stopButton');
   const statusDiv = document.getElementById('status');
   const logList = document.getElementById('logList');
   const exportLogsButton = document.getElementById('exportLogs');
@@ -141,7 +142,9 @@
   // Perbarui Log Aktivitas saat service worker menyimpan hasil pengiriman.
   if (chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener((changes, areaName) => {
-      if (areaName === 'local' && changes.waBlastLogs) loadLogs();
+      if (areaName !== 'local') return;
+      if (changes.waBlastLogs) loadLogs();
+      if (changes.waBlastQueueState) syncQueueControls(changes.waBlastQueueState.newValue);
     });
   }
   restoreQueueState();
@@ -178,6 +181,17 @@
   });
 
   startButton.addEventListener('click', startSending);
+  stopButton.addEventListener('click', async () => {
+    stopButton.disabled = true;
+    try {
+      const response = await sendBackgroundMessage({ type: 'WA_BLAST_STOP' });
+      if (!response?.ok) throw new Error(response?.error || 'Background tidak mengonfirmasi Stop.');
+      syncQueueControls(null);
+      showStatus('Pengiriman dihentikan. Jika file sudah diklik Kirim, periksa chat sebelum mengulang.', 'info');
+    } catch (error) {
+      showStatus('Gagal menghentikan pengiriman: ' + error.message, 'error');
+    } finally { stopButton.disabled = false; }
+  });
 
 
   async function createSchedule() {
@@ -480,6 +494,13 @@
     }).filter(c => c.phone_number.replace(/\D/g, '').length >= 8);
   }
 
+  function syncQueueControls(state) {
+    isSending = Boolean(state?.running);
+    startButton.disabled = isSending || creatingCampaign;
+    startButton.textContent = isSending ? (state.paused ? 'Pengiriman Dijeda' : 'Mengirim...') : 'Mulai Mengirim';
+    stopButton.hidden = !isSending;
+  }
+
   async function restoreQueueState() {
     try {
       const stored = await chrome.storage.local.get({ waBlastQueueState: null });
@@ -487,9 +508,7 @@
       // Jangan biarkan hasil lama menonaktifkan tombol Jeda/Stop yang baru aktif.
       if (queueActionStarted) return;
       const state = stored.waBlastQueueState || null;
-      isSending = Boolean(state && state.running);
-      startButton.disabled = isSending;
-      startButton.textContent = isSending ? 'Pengiriman Berjalan' : 'Mulai Mengirim';
+      syncQueueControls(state);
       if (isSending) {
         const progress = Math.min(Number(state.index || 0), (state.contacts || []).length);
         showStatus((state.paused ? 'Pengiriman sedang dijeda.' : 'Pengiriman masih berjalan.') + ' Progres: ' + progress + '/' + (state.contacts || []).length + ' kontak.', 'success');
@@ -524,15 +543,14 @@
       const response = await sendBackgroundMessage({ type: 'WA_BLAST_START', contacts: campaignContacts, message: draft.caption, media, minDelay, maxDelay });
       if (!response || !response.ok) throw new Error(response && response.error ? response.error : 'Tidak ada konfirmasi dari background.');
       // A very short queue may finish before this response arrives.
-      if (isSending) showStatus('Antrean dimulai. Proses berjalan di latar belakang.', 'success');
+      if (isSending) showStatus(draft.kind === 'text' ? 'Antrean dimulai.' : 'Antrean media dimulai. Jangan membuka chat lain atau menekan tombol Kirim di WhatsApp.', 'info');
     } catch (error) {
-      isSending = false;
-      startButton.disabled = false;
-      startButton.textContent = 'Mulai Mengirim';
+      syncQueueControls(null);
       showStatus('Tidak dapat memulai pengiriman: ' + error.message, 'error');
     } finally {
       await releaseMediaUnlessInUse(media);
       creatingCampaign = false;
+      if (!isSending) startButton.disabled = false;
     }
   }
 
@@ -565,19 +583,8 @@
       return;
     }
     if (message.type === 'WA_BLAST_STATUS') {
-      if (message.done && (message.status || 'success') === 'success') {
-        if (statusDiv) {
-          statusDiv.replaceChildren();
-          statusDiv.hidden = true;
-        }
-      } else {
-        showStatus(message.text, message.status || 'success');
-      }
-      if (message.done || message.stopped) {
-        isSending = false;
-        startButton.disabled = false;
-        startButton.textContent = 'Mulai Mengirim';
-      }
+      showStatus(message.text, message.done ? 'info' : (message.status || 'success'));
+      if (message.done || message.stopped) syncQueueControls(null);
     }
   });
 

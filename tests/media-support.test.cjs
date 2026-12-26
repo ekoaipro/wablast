@@ -14,13 +14,26 @@ const code = file => fs.readFileSync(path.join(root, file), 'utf8');
   try {
     const page = await browser.newPage();
     const phone = '6281234567890';
+    const marker = 'WABLAST-MEDIA-test-marker';
     await page.route('**/*', route => route.fulfill({
       contentType: 'text/html', body: '<!doctype html><main id="main"><header>Test</header><section id="messages"></section><footer><div role="textbox" contenteditable="true"></div><button aria-label="Attach">Attach</button></footer></main>'
     }));
-    const prepare = async () => {
+    const prepare = async (stripRoute = false) => {
       await page.goto('https://web.whatsapp.com/send?phone=' + phone);
       await page.addScriptTag({ content: code('media-send.js') });
-      await page.evaluate(() => {
+      await page.evaluate(({ marker, stripRoute }) => {
+        window.chrome ??= {};
+        window.chrome.runtime ??= {};
+        window.chrome.runtime.sendMessage = async () => ({ok:true,allowed:true});
+        document.querySelector('footer [contenteditable]').textContent = marker;
+        if (stripRoute) {
+          history.replaceState({}, '', '/');
+          // Simulate the modern chat layout without a footer or numeric contact ID.
+          const footer = document.querySelector('footer');
+          const wrapper = document.createElement('div');
+          wrapper.append(...footer.childNodes);
+          footer.replaceWith(wrapper);
+        }
         window.sent = 0;
         window.addEventListener('click', event => {
           if (event.target.getAttribute('aria-label') !== 'Attach') return;
@@ -56,29 +69,29 @@ const code = file => fs.readFileSync(path.join(root, file), 'utf8');
             });
           });
         });
-      });
+      }, {marker, stripRoute});
     };
     const sample = { base64: 'aGVsbG8=', name: 'info.pdf', type: 'application/pdf', kind: 'document' };
     await prepare();
-    let result = await page.evaluate(({ sample, phone }) => sendCampaignMedia(sample, 'Halo Budi', phone), { sample, phone });
+    let result = await page.evaluate(({ sample, phone, marker }) => sendCampaignMedia(sample, 'Halo Budi', phone, marker), { sample, phone, marker });
     assert.equal(result.status, 'Terkirim');
     assert.equal(await page.evaluate(() => window.sentCaption), 'Halo Budi');
     assert.equal(await page.evaluate(() => window.chosen.name), 'info.pdf');
-    await prepare();
+    await prepare(true);
     const image = { ...sample, name: 'poster.png', type: 'image/png', kind: 'image' };
-    result = await page.evaluate(({ image, phone }) => sendCampaignMedia(image, '', phone), { image, phone });
+    result = await page.evaluate(({ image, phone, marker }) => sendCampaignMedia(image, '', phone, marker), { image, phone, marker });
     assert.equal(result.status, 'Terkirim');
     assert.equal(await page.evaluate(() => window.sent), 1);
     await prepare();
-    result = await page.evaluate(sample => sendCampaignMedia(sample, 'Halo', '12345678901'), sample);
+    result = await page.evaluate(({sample, marker}) => sendCampaignMedia(sample, 'Halo', '12345678901', marker), { sample, marker });
     assert.equal(result.status, 'Gagal');
     assert.equal(await page.evaluate(() => window.sent), 0);
     await prepare();
-    await page.locator('footer [contenteditable]').fill('Existing draft');
-    result = await page.evaluate(({ sample, phone }) => sendCampaignMedia(sample, '', phone), { sample, phone });
+    await page.evaluate(() => { window.chrome.runtime.sendMessage = async () => ({ok:true,allowed:false}); });
+    result = await page.evaluate(({ sample, phone, marker }) => sendCampaignMedia(sample, '', phone, marker), { sample, phone, marker });
     assert.equal(result.status, 'Gagal');
     assert.equal(await page.evaluate(() => window.sent), 0);
-    console.log('PASS: image, document with caption, wrong destination, draft protection');
+    console.log('PASS: image, document with caption, wrong destination, stopped queue');
 
     await page.addScriptTag({ content: code('media-store.js') });
     const metadata = await page.evaluate(async () => {

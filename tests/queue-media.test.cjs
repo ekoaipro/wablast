@@ -20,7 +20,7 @@ const chrome = {
   },
   runtime: { onMessage: event, onStartup: event, onInstalled: event, sendMessage: async () => {} },
   alarms: { onAlarm: event, create: async () => {}, clear: async () => {} },
-  tabs: { onUpdated: event, query: async () => [{ id: 7 }], update: async (_, change) => calls.navigations.push(change.url) },
+  tabs: { onUpdated: event, query: async () => [{ id: 7 }], get: async () => ({status:'loading'}), update: async (_, change) => calls.navigations.push(change.url) },
   scripting: { executeScript: async args => { calls.scripts.push(args); return [{ result: { status: 'Terkirim' } }]; } }
 };
 const ctx = vm.createContext({
@@ -44,11 +44,18 @@ ctx.textCampaign = info;
 
 (async () => {
   await run('startQueue(mediaCampaign)');
-  assert.match(calls.navigations[0], /phone=6281234567890$/);
+  const mediaURL = new URL(calls.navigations[0]);
+  assert.equal(mediaURL.searchParams.get('phone'), '6281234567890');
+  const marker = mediaURL.searchParams.get('text');
+  assert.match(marker, /^WABLAST-MEDIA-/);
+  assert.equal(marker, data.waBlastQueueState.mediaMarker);
+  assert.equal((await run("checkMediaAttempt({marker:'wrong'}, {tab:{id:7}})")).allowed, false);
   await run('attemptSend(7)');
   assert.equal(calls.scripts[0].func, ctx.sendCampaignMedia);
   assert.equal(calls.scripts[0].args[1], 'Halo Budi di Banda Aceh');
   assert.equal(calls.scripts[0].args[2], '6281234567890');
+  assert.equal(calls.scripts[0].args[3], marker);
+  assert.equal(data.waBlastQueueState.mediaMarker, undefined);
   assert.equal(calls.scripts[0].args[0].name, 'offer.pdf');
   assert.equal(data.waBlastLogs[0].status, 'Terkirim');
   assert.equal(data.waBlastQueueState.running, false);
@@ -79,5 +86,12 @@ ctx.textCampaign = info;
   assert.deepEqual(calls.removed, ['media-1', 'media-1', 'media-1']);
   await assert.rejects(run("startQueue({...mediaCampaign, media: {id: 'missing'}})"), /File tidak tersedia/);
   await assert.rejects(run("startQueue({...textCampaign, message: ''})"), /Isi template/);
-  console.log('PASS: immediate media, caption variables, text regression, scheduled media, cancel, cleanup, missing file');
+  await run('startQueue(mediaCampaign)');
+  data.waBlastQueueState.processing = true;
+  ctx.marker = data.waBlastQueueState.mediaMarker;
+  assert.equal((await run('checkMediaAttempt({marker}, {tab:{id:7}})')).allowed, true);
+  assert.equal((await run('checkMediaAttempt({marker}, {tab:{id:8}})')).allowed, false);
+  await run('stopQueue()');
+  assert.equal((await run('checkMediaAttempt({marker}, {tab:{id:7}})')).allowed, false);
+  console.log('PASS: immediate media, unique draft marker, text regression, scheduled media, cancel, cleanup, missing file, stop guard');
 })().catch(error => { console.error(error); process.exitCode = 1; });

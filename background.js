@@ -43,6 +43,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     WA_BLAST_PAUSE: () => pauseQueue(),
     WA_BLAST_RESUME: () => resumeQueue(),
     WA_BLAST_GET_STATE: () => getQueueSnapshot(),
+    WA_BLAST_MEDIA_CHECK: () => checkMediaAttempt(message, sender),
     WA_BLAST_SCHEDULE: () => createScheduledCampaign(message),
     WA_BLAST_CANCEL_SCHEDULE: () => cancelScheduledCampaign(),
     WA_BLAST_GET_SCHEDULE: () => getScheduledCampaign()
@@ -263,6 +264,12 @@ async function resumeQueue() {
   return { resumed: true };
 }
 
+async function checkMediaAttempt(message, sender) {
+  const state = await getState();
+  return { allowed: Boolean(state?.running && state.media && state.processing &&
+    state.tabId === sender.tab?.id && state.mediaMarker === message.marker) };
+}
+
 async function getQueueSnapshot() {
   const state = await getState();
   return { state: state || null };
@@ -275,6 +282,8 @@ async function stopQueue() {
   let scheduleMediaId;
   if (state) {
     delete state.media;
+    delete state.mediaMarker;
+    delete state.mediaNavigationIssued;
     state.running = false; state.paused = false; state.waiting = false; state.processing = false;
     await chrome.storage.local.set({ [STATE_KEY]: state });
   }
@@ -347,10 +356,31 @@ async function processNext() {
     state.tabId = tab.id;
     state.waiting = true;
     state.processing = false;
+    // A unique draft marker proves that WhatsApp loaded the requested chat even
+    // when its SPA strips /send?phone from the URL or uses @lid identifiers.
+    // It is erased by the media script before attaching; the normal text send
+    // routine must never be invoked for a media campaign.
+    state.mediaMarker = state.media ? 'WABLAST-MEDIA-' + crypto.randomUUID() : null;
+    state.mediaNavigationIssued = !state.media;
     await chrome.storage.local.set({ [STATE_KEY]: state });
     const text = renderContactTemplate(state.message, contact);
-    const url = 'https://web.whatsapp.com/send?phone=' + encodeURIComponent(digits) + (state.media ? '' : '&text=' + encodeURIComponent(text));
-    await chrome.tabs.update(tab.id, { url, active: true });
+    const url = 'https://web.whatsapp.com/send?phone=' + encodeURIComponent(digits) + '&text=' + encodeURIComponent(state.media ? state.mediaMarker : text);
+    const updatedTab = await chrome.tabs.update(tab.id, { url, active: true });
+    if (state.media) {
+      const pending = await getState();
+      if (!pending?.running || pending.campaignId !== state.campaignId || pending.index !== state.index || pending.mediaMarker !== state.mediaMarker) return;
+      pending.mediaNavigationIssued = true;
+      await chrome.storage.local.set({ [STATE_KEY]: pending });
+      // A load-complete event from the previous page must not start a media
+      // attempt. Conversely, handle a fast completion that happened before
+      // the update request resolved.
+      try {
+        const current = await chrome.tabs.get(tab.id);
+        if (current.status === 'complete') attemptSend(tab.id);
+      } catch (_) {
+        if (updatedTab?.status === 'complete') attemptSend(tab.id);
+      }
+    }
     notify('Membuka chat ' + (contact.name || digits) + ' (' + (state.index + 1) + '/' + state.contacts.length + ').', 'success');
   } catch (error) {
     await recordLog(contact, 'Gagal', 'Gagal membuka WhatsApp Web: ' + error.message);
@@ -367,7 +397,7 @@ async function attemptSend(tabId) {
   // Ignore unrelated tab loads before taking the send lock.
   const pending = await getState();
   if (!pending?.running || pending.paused || !pending.waiting || pending.tabId !== tabId ||
-      pending.processing || sendInProgress) return;
+      pending.processing || (pending.media && pending.mediaNavigationIssued === false) || sendInProgress) return;
   sendInProgress = true;
   try {
     await attemptSendLocked(tabId);
@@ -396,7 +426,7 @@ async function attemptSendLocked(tabId) {
       mediaInjectionStarted = true;
       const results = await chrome.scripting.executeScript({
         target: { tabId },
-        args: [media, renderContactTemplate(state.message, contact), String(contact.phone_number || '').replace(/\D/g, '')],
+        args: [media, renderContactTemplate(state.message, contact), String(contact.phone_number || '').replace(/\D/g, ''), state.mediaMarker],
         func: sendCampaignMedia
       });
       const result = results?.[0]?.result;
@@ -465,6 +495,8 @@ async function finishContact(state, contact, status, detail) {
   // Do not overwrite a Stop/Pause command issued while this contact was processing.
   latest.waiting = false;
   latest.processing = false;
+  delete latest.mediaMarker;
+  delete latest.mediaNavigationIssued;
   latest.index = Math.max(latest.index, state.index + 1);
   await chrome.storage.local.set({ [STATE_KEY]: latest });
   const message = (status === 'Terkirim' ? 'Pesan terkirim: ' : status === 'Tidak Terkonfirmasi' ? 'Pengiriman belum terkonfirmasi: ' : 'Gagal: ') + (contact.name || contact.phone_number) + (status === 'Terkirim' || !detail ? '' : '. ' + detail);

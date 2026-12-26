@@ -1,3 +1,11 @@
+## Version 1.8.4 (Develop — Media Chat Readiness Fix)
+
+- Memperbaiki kondisi chat tidak siap saat WhatsApp menghapus parameter nomor tujuan atau menggunakan ID kontak berbeda. Antrean media menunggu tanda draft unik yang berasal dari URL tujuan; tanda ini harus dihapus dan diverifikasi kosong sebelum file dimasukkan. Tanda tidak dikirim oleh extension.
+- Deteksi tombol lampiran dan kolom pesan lebih fleksibel, termasuk layout tanpa footer; pilihan gambar juga dapat menggunakan event paste file lokal jika input gambar tidak ditemukan.
+- Status proses ada tepat di bawah tombol Mulai; tombol Hentikan tersedia selama antrean aktif dan diperiksa kembali sebelum media dikirim.
+- Uji ulang dengan nomor sendiri, jangan berpindah chat atau menekan Kirim di WhatsApp saat proses berjalan. Jika proses gagal dan tanda sementara masih terlihat di draft, hapus tanda tersebut. Jangan klik Kirim untuk tanda tersebut.
+- Catatan: selector WhatsApp Web dapat berubah. Media yang tidak terkonfirmasi tidak otomatis dikirim ulang.
+
 ## Version 1.8.3 (Develop — Media Support)
 
 - Tambah pilihan pesan Teks, Gambar + caption, serta Dokumen + caption.
