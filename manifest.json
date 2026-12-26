@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "WABLAST WEB",
   "short_name": "WABLAST WEB",
-  "version": "1.8.0",
+  "version": "1.8.3",
   "description": "WABLAST WEB - Whatsapp Web Bulk Sender",
   "permissions": [
     "activeTab",
@@ -28,3 +28,4 @@
     "default_path": "popup.html"
   }
 }
+

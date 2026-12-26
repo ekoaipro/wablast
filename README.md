@@ -1,3 +1,13 @@
+## Version 1.8.3 (Develop — Media Support)
+
+- Tambah pilihan pesan Teks, Gambar + caption, serta Dokumen + caption.
+- Satu file lokal per campaign: JPG/JPEG, PNG, WEBP, PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, TXT dan CSV; ukuran 1 byte–10 MiB.
+- Caption opsional memakai variabel yang sama seperti template teks, termasuk [Nama], [WA] dan kolom CSV/Excel lainnya.
+- Mendukung jadwal: file disimpan di IndexedDB extension, sehingga penutupan side panel tidak menghapus lampiran. Lampiran dihapus setelah campaign selesai atau dibatalkan.
+- Tidak mengirim caption sebagai pesan teks terpisah. Jika preview atau editor caption WhatsApp Web tidak dapat dikenali, pengiriman gagal dengan keterangan; setelah klik Send, status tidak terkonfirmasi jika gelembung media baru tidak terlihat. Status Terkirim bukan bukti penerimaan atau dibaca.
+- Jalankan hanya untuk penerima yang telah menyetujui pesan. Selalu uji pada nomor Anda sendiri terlebih dahulu; tampilan WhatsApp Web dapat berubah dan memerlukan pembaruan selector.
+- Untuk memperbarui extension, salin file ke folder instalasi yang sama dan pilih Reload di chrome://extensions; jangan uninstall agar lisensi dan data terjaga.
+
 ## Version 1.8.0 (Stable)
 
 - Stabilizes contact-header detection for `WA`, `No WA`, `No. WA`, `Nomor WA`, `Nomor WhatsApp`, `Phone`, and common mobile-number column names.
@@ -127,3 +137,4 @@ Chrome extension for WhatsApp Web bulk messaging.
 
 - Rebrands the extension as **WABLAST WEB** with the tagline **Whatsapp Web Bulk Sender**.
 - Updates the Chrome extension name, side-panel title, visible product labels, and README branding.
+
