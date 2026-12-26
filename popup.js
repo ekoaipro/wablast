@@ -368,10 +368,10 @@
       return {
         name: String(row[nameCol] || '').trim(),
         company_name: companyIndex >= 0 ? String(row[companyIndex] || '').trim() : '',
-        phone_number: String(row[phoneCol] || '').replace(/[^\\d+]/g, ''),
+        phone_number: String(row[phoneCol] || '').replace(/[^\d+]/g, ''),
         custom_fields: customFields
       };
-    }).filter(c => c.phone_number.replace(/\\D/g, '').length >= 8);
+    }).filter(c => c.phone_number.replace(/\D/g, '').length >= 8);
   }
 
   async function restoreQueueState() {
