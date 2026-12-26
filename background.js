@@ -407,7 +407,7 @@ async function recordLog(contact, status, detail) {
 
 function renderContactTemplate(template, contact) {
   let output = String(template || '');
-  output = output.replaceAll('[Nama]', contact.name || '').replaceAll('[Name]', contact.name || '').replaceAll('[Company]', contact.company_name || '');
+  output = output.replaceAll('[Nama]', contact.name || '').replaceAll('[Name]', contact.name || '').replaceAll('[WA]', contact.phone_number || '').replaceAll('[Company]', contact.company_name || '');
   const fields = contact.custom_fields && typeof contact.custom_fields === 'object' ? contact.custom_fields : {};
   for (const [key, value] of Object.entries(fields)) {
     if (key) output = output.split('[' + key + ']').join(String(value == null ? '' : value));
