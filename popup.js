@@ -8,6 +8,7 @@
   const importButton = document.getElementById('importContacts');
   const contactData = document.getElementById('contactData');
   const messageInput = document.getElementById('message');
+  const dynamicVariables = document.getElementById('dynamicVariables');
 
   // Sisipkan variabel pada posisi kursor tanpa menghapus isi template yang sudah ada.
   document.querySelectorAll('.variable-chip').forEach(button => {
@@ -67,11 +68,11 @@
         : await parseXLSX(await file.arrayBuffer());
       const imported = normalizeRows(rows);
       if (!imported.length) throw new Error('Tidak ada kontak valid. Pastikan file memiliki kolom Nama dan WA.');
-      const escapeCell = value => String(value || '');
-      contactData.value = [['Nama', 'WA'], ...imported.map(c => [c.name, c.phone_number])]
-        .map(row => row.map(escapeCell).join(',')).join('\n');
+      contactData.value = rows.map(row => row.map(csvCell).join(',')).join('\n');
       contacts = imported;
-      showStatus(imported.length + ' kontak berhasil dimuat. Periksa data sebelum memulai blast.', 'success');
+      renderDynamicVariables(rows);
+      const extraCount = rows.length ? Math.max(0, rows[0].length - 2) : 0;
+      showStatus(imported.length + ' kontak berhasil dimuat' + (extraCount ? ' dengan ' + extraCount + ' kolom tambahan' : '') + '. Periksa data sebelum memulai blast.', 'success');
     } catch (error) {
       showStatus('Gagal membaca file: ' + error.message, 'error');
     } finally {
@@ -79,7 +80,9 @@
     }
   });
   contactData.addEventListener('input', () => {
-    contacts = normalizeRows(parseCSV(contactData.value));
+    const rows = parseCSV(contactData.value);
+    contacts = normalizeRows(rows);
+    renderDynamicVariables(rows);
   });
 
   startButton.addEventListener('click', startSending);
@@ -303,23 +306,71 @@
     return rows;
   }
 
+  function csvCell(value) {
+    return '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"';
+  }
+
+  function renderDynamicVariables(rows) {
+    if (!dynamicVariables) return;
+    dynamicVariables.replaceChildren();
+    if (!rows.length) return;
+    const headers = rows[0];
+    const clean = value => String(value || '').trim().toLowerCase().replace(/[ _-]/g, '');
+    const nameCol = headers.findIndex(v => ['nama', 'name', 'fullname', 'namakontak'].includes(clean(v)));
+    const phoneCol = headers.findIndex(v => ['wa', 'whatsapp', 'nomor', 'telepon', 'phone', 'phonenumber', 'nomortelepon', 'nohp', 'whatsappnumber'].includes(clean(v)));
+    if (nameCol < 0 && phoneCol < 0) return;
+    headers.forEach((header, index) => {
+      const label = String(header || '').trim();
+      if (!label || index === nameCol || index === phoneCol || ['company', 'companyname', 'perusahaan'].includes(clean(label))) return;
+      const token = '[' + label + ']';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'variable-chip';
+      button.dataset.variable = token;
+      button.textContent = token;
+      button.addEventListener('click', () => {
+        const start = messageInput.selectionStart ?? messageInput.value.length;
+        const end = messageInput.selectionEnd ?? start;
+        messageInput.setRangeText(token, start, end, 'end');
+        messageInput.focus();
+      });
+      dynamicVariables.appendChild(button);
+    });
+  }
+
   function normalizeRows(rows) {
     if (!rows.length) return [];
     const clean = value => String(value || '').trim().toLowerCase().replace(/[ _-]/g, '');
     const first = rows[0].map(clean);
     const find = names => first.findIndex(v => names.includes(v));
     let nameCol = find(['nama', 'name', 'fullname', 'namakontak']);
-    const phoneCol = find(['wa', 'whatsapp', 'nomor', 'telepon', 'phone', 'phonenumber', 'nomortelepon', 'nohp', 'whatsappnumber']);
+    let phoneCol = find(['wa', 'whatsapp', 'nomor', 'telepon', 'phone', 'phonenumber', 'nomortelepon', 'nohp', 'whatsappnumber']);
+    let headers = rows[0];
     let dataRows = rows;
-    if (nameCol >= 0 || phoneCol >= 0) dataRows = rows.slice(1);
-    else { nameCol = 0; phoneCol = 1; }
+    const hasHeaders = nameCol >= 0 || phoneCol >= 0;
+    if (hasHeaders) dataRows = rows.slice(1);
+    else {
+      nameCol = 0;
+      phoneCol = 1;
+      headers = ['Nama', 'WA', ...rows[0].slice(2).map((_, i) => 'Kolom ' + (i + 3))];
+    }
     if (phoneCol < 0) phoneCol = 1;
     if (nameCol < 0) nameCol = phoneCol === 0 ? 1 : 0;
-    return dataRows.map(row => ({
-      name: String(row[nameCol] || '').trim(),
-      company_name: '',
-      phone_number: String(row[phoneCol] || '').replace(/[^\d+]/g, '')
-    })).filter(c => c.phone_number.replace(/\D/g, '').length >= 8);
+    const reserved = new Set([nameCol, phoneCol]);
+    return dataRows.map(row => {
+      const customFields = {};
+      headers.forEach((header, index) => {
+        const key = String(header || '').trim();
+        if (key && !reserved.has(index)) customFields[key] = String(row[index] == null ? '' : row[index]).trim();
+      });
+      const companyIndex = headers.findIndex(header => ['company', 'companyname', 'perusahaan'].includes(clean(header)));
+      return {
+        name: String(row[nameCol] || '').trim(),
+        company_name: companyIndex >= 0 ? String(row[companyIndex] || '').trim() : '',
+        phone_number: String(row[phoneCol] || '').replace(/[^\\d+]/g, ''),
+        custom_fields: customFields
+      };
+    }).filter(c => c.phone_number.replace(/\\D/g, '').length >= 8);
   }
 
   async function restoreQueueState() {
