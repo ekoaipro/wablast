@@ -219,7 +219,8 @@
   }
 
   function parseCSV(text) {
-    text = String(text || '').replace(/^\\uFEFF/, '');
+    text = String(text || '');
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     const firstLine = (text.split(/\r?\n/, 1)[0] || '');
     const delimiters = [',', ';', '\t'];
     const delimiter = delimiters.sort((a, b) => firstLine.split(b).length - firstLine.split(a).length)[0];
