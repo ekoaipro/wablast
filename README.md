@@ -1,3 +1,11 @@
+## Version 1.8.0 (Stable)
+
+- Stabilizes contact-header detection for `WA`, `No WA`, `No. WA`, `Nomor WA`, `Nomor WhatsApp`, `Phone`, and common mobile-number column names.
+- Normalizes header punctuation, spaces, underscores, and hyphens consistently so contact data maps to the correct phone field.
+- Keeps template replacement for `[Nama]`, `[WA]`, `[No WA]`, `[Nomor WA]`, and custom columns such as `[Kota]`.
+- Retains the existing license verification, scheduled campaigns, queue controls, randomized 5–60 second delay, and activity logs.
+- Version is synchronized with `manifest.json` (`1.8.0`).
+
 # WABLAST WEB
 
 **Tagline:** Whatsapp Web Bulk Sender
